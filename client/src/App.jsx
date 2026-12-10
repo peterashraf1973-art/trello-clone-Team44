@@ -1,18 +1,29 @@
-import { board } from "./data/board";
-import List from "./components/board/List";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "./context/AuthContext";
+import LandingPage from "./pages/LandingPage";
+import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
+import ProfilePage from "./pages/ProfilePage";
+import BoardPage from "./pages/BoardPage";
+import WorkspacesPage from "./pages/WorkspacesPage";
+import NotFoundPage from "./pages/NotFoundPage";
 
 export default function App() {
   return (
-    <div className="min-h-screen bg-[#0079bf] flex flex-col">
-      <nav className="bg-black/30 text-white px-4 py-2 font-bold">Trello Clone</nav>
-
-      <div className="px-4 py-3 text-white text-xl font-bold">{board.name}</div>
-
-      <div className="flex gap-3 px-4 overflow-x-auto items-start">
-        {board.lists.map((list) => (
-          <List key={list.id} list={list} />
-        ))}
-      </div>
-    </div>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/account" element={<Navigate to="/profile" replace />} />
+          <Route path="/workspaces" element={<WorkspacesPage />} />
+          <Route path="/boards" element={<BoardPage />} />
+          <Route path="/boards/:boardId" element={<BoardPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }

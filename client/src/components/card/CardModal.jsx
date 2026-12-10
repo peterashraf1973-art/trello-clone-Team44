@@ -1,3 +1,191 @@
-export default function CardModal() {
-  return <div>CardModal</div>;
+import { useEffect, useState } from "react";
+import { X, AlignLeft, Clock, Trash2 } from "lucide-react";
+import { toDateString, isOverdue } from "../../utils/duedate";
+
+// The popup that opens when you click a card (rule CRD-2).
+// Labels, assignees and comments are added here later by their own components.
+export default function CardModal({ card, listTitle, onClose, onUpdate, onDelete }) {
+  const [title, setTitle] = useState(card.title);
+  const [editingDesc, setEditingDesc] = useState(false);
+  const [desc, setDesc] = useState(card.description || "");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  // Runs any server call and shows its error message inside the popup.
+  const run = async (fn) => {
+    try {
+      setError("");
+      await fn();
+      return true;
+    } catch (err) {
+      setError(err.response?.data?.message || "Something went wrong");
+      return false;
+    }
+  };
+
+  const saveTitle = async () => {
+    const t = title.trim();
+    if (!t) return setTitle(card.title);
+    if (t !== card.title) await run(() => onUpdate(card._id, { title: t }));
+  };
+
+  const saveDesc = async () => {
+    const ok = await run(() => onUpdate(card._id, { description: desc }));
+    if (ok) setEditingDesc(false);
+  };
+
+  const setDue = (value) =>
+    run(() => onUpdate(card._id, { dueDate: value || null }));
+
+  const due = toDateString(card.dueDate);
+  const labels = card.labels || [];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/60 overflow-y-auto flex justify-center items-start pt-12 pb-12 px-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-[#f4f5f7] rounded-xl w-full max-w-2xl p-6 relative cursor-default"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          onClick={onClose}
+          className="absolute top-3 right-3 text-gray-500 hover:text-gray-800"
+          aria-label="Close"
+        >
+          <X size={20} />
+        </button>
+
+        <input
+          value={title}
+          maxLength={200}
+          onChange={(e) => setTitle(e.target.value)}
+          onBlur={saveTitle}
+          onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
+          className="w-full text-xl font-semibold bg-transparent rounded px-2 py-1 pr-8 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0079bf]"
+        />
+        <p className="text-sm text-gray-500 px-2 mb-4">in list {listTitle}</p>
+
+        {error && <p className="text-sm text-red-600 bg-red-50 rounded px-3 py-2 mb-3">{error}</p>}
+
+        {labels.length > 0 && (
+          <div className="flex flex-wrap gap-1 px-2 mb-4">
+            {labels.map((l, i) => (
+              <span
+                key={l._id || i}
+                style={{ backgroundColor: l.color || "#9ca3af" }}
+                className="text-white text-xs font-medium rounded px-2 py-1"
+              >
+                {l.name}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Due date */}
+        <div className="px-2 mb-5">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-1">
+            <Clock size={16} /> Due date
+          </h3>
+          <div className="flex items-center gap-2">
+            <input
+              type="date"
+              value={due}
+              onChange={(e) => setDue(e.target.value)}
+              className={`rounded border px-2 py-1 text-sm ${
+                isOverdue(card.dueDate) ? "border-red-400 bg-red-50" : "border-gray-300 bg-white"
+              }`}
+            />
+            {due && (
+              <button onClick={() => setDue(null)} className="text-sm text-gray-600 hover:underline">
+                Clear
+              </button>
+            )}
+            {isOverdue(card.dueDate) && <span className="text-xs text-red-600">Overdue</span>}
+          </div>
+        </div>
+
+        {/* Description */}
+        <div className="px-2 mb-5">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-1">
+            <AlignLeft size={16} /> Description
+          </h3>
+          {editingDesc ? (
+            <>
+              <textarea
+                autoFocus
+                value={desc}
+                maxLength={5000}
+                onChange={(e) => setDesc(e.target.value)}
+                rows={5}
+                className="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#0079bf]"
+              />
+              <div className="flex items-center gap-2 mt-2">
+                <button onClick={saveDesc} className="bg-[#0079bf] text-white text-sm px-3 py-1 rounded">
+                  Save
+                </button>
+                <button
+                  onClick={() => {
+                    setDesc(card.description || "");
+                    setEditingDesc(false);
+                  }}
+                  className="text-sm text-gray-600"
+                >
+                  Cancel
+                </button>
+              </div>
+            </>
+          ) : (
+            <div
+              onClick={() => setEditingDesc(true)}
+              className="text-sm rounded bg-gray-200/60 hover:bg-gray-200 px-3 py-2 min-h-[3rem] whitespace-pre-wrap cursor-pointer"
+            >
+              {card.description || "Add a more detailed description..."}
+            </div>
+          )}
+        </div>
+
+        {/* Creator info (rule CRD-4); shows once the backend sends it */}
+        {(card.creator || card.createdAt) && (
+          <p className="text-xs text-gray-500 px-2 mb-4">
+            Created
+            {card.creator?.name ? ` by ${card.creator.name}` : ""}
+            {card.createdAt ? ` on ${new Date(card.createdAt).toLocaleDateString()}` : ""}
+          </p>
+        )}
+
+        {/* Delete with confirmation (rule CRD-5) */}
+        <div className="px-2 pt-3 border-t border-gray-300">
+          {confirmDelete ? (
+            <div className="flex items-center gap-3 text-sm">
+              <span className="text-gray-700">Delete this card for good?</span>
+              <button
+                onClick={() => run(() => onDelete(card._id))}
+                className="bg-red-600 text-white px-3 py-1 rounded"
+              >
+                Yes, delete
+              </button>
+              <button onClick={() => setConfirmDelete(false)} className="text-gray-600">
+                No
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setConfirmDelete(true)}
+              className="flex items-center gap-2 text-sm text-gray-600 hover:text-red-600"
+            >
+              <Trash2 size={16} /> Delete card
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }

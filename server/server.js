@@ -1,0 +1,43 @@
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import { connectDB } from "./src/config/db.js";
+import authRoutes from "./src/routes/authRoutes.js";
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+app.use(helmet());
+app.use(
+  cors({
+    origin: process.env.CLIENT_ORIGIN || "http://localhost:5173",
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: "100kb" }));
+
+app.use("/api/auth", authRoutes);
+
+app.use((_req, res) => {
+  res.status(404).json({ message: "Not found" });
+});
+
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  const status = err.statusCode || 500;
+  res.status(status).json({
+    message: status === 500 ? "Internal server error" : err.message,
+  });
+});
+
+connectDB(process.env.MONGO_URI)
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Server running on http://localhost:${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error("DB connection error:", err);
+    process.exit(1);
+  });
