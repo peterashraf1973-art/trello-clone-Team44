@@ -1,4 +1,5 @@
 import "dotenv/config";
+import cardRoutes from "./src/routes/cardRoutes.js";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -7,6 +8,8 @@ import authRoutes from "./src/routes/authRoutes.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+app.use("/api/cards", cardRoutes);
 
 app.use(helmet());
 app.use(

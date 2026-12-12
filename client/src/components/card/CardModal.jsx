@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { X, AlignLeft, Clock, Trash2 } from "lucide-react";
-import { toDateString, isOverdue } from "../../utils/duedate";
+import { toDateString, isOverdue } from "../../utils/dueDate";
 
 // The popup that opens when you click a card (rule CRD-2).
 // Labels, assignees and comments are added here later by their own components.

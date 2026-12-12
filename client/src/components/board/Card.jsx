@@ -1,5 +1,5 @@
 import { Clock, AlignLeft } from "lucide-react";
-import { isOverdue, formatDue } from "../../utils/duedate";
+import { isOverdue, formatDue } from "../../utils/dueDate";
 
 export default function Card({ card, onOpen }) {
   const overdue = isOverdue(card.dueDate);
