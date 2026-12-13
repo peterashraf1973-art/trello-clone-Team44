@@ -5,7 +5,7 @@ import cors from "cors";
 import helmet from "helmet";
 import { connectDB } from "./src/config/db.js";
 import authRoutes from "./src/routes/authRoutes.js";
-
+import workspaceRoutes from "./src/routes/workspaceRoutes.js";
 const app = express();
 const PORT = process.env.PORT || 5000;
 
@@ -21,6 +21,7 @@ app.use(
 app.use(express.json({ limit: "100kb" }));
 
 app.use("/api/auth", authRoutes);
+app.use("/api/workspaces", workspaceRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ message: "Not found" });
