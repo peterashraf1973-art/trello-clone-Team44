@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import Card from "./Card";
 import AddCardForm from "./AddCardForm";
 import CardModal from "../card/CardModal";
+import BoardHeader from "./BoardHeader";
 import { getCards, createCard, updateCard, deleteCard } from "../../api/cards";
 
-export default function List({ list }) {
+export default function Board({ board, isAdmin, onRename, onDelete }) {
   const [cards, setCards] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -12,8 +13,7 @@ export default function List({ list }) {
 
   useEffect(() => {
     let ignore = false;
-    setLoading(true);
-    getCards(list._id)
+    getCards(board._id)
       .then((data) => {
         if (ignore) return;
         setCards(data);
@@ -24,12 +24,10 @@ export default function List({ list }) {
     return () => {
       ignore = true;
     };
-  }, [list._id]);
+  }, [board._id]);
 
-  // These three do NOT catch errors: AddCardForm and CardModal catch them
-  // and show the message next to the form that caused it.
   const handleAdd = async (title) => {
-    const card = await createCard({ title, board: list._id });
+    const card = await createCard({ title, board: board._id });
     setCards((prev) => [...prev, card]);
   };
 
@@ -49,7 +47,12 @@ export default function List({ list }) {
 
   return (
     <div className="bg-[#ebecf0] rounded-xl w-72 shrink-0 p-2 flex flex-col gap-2 h-fit">
-      <h2 className="font-semibold text-sm text-gray-700 px-2 py-1">{list.title}</h2>
+      <BoardHeader
+        title={board.title}
+        isAdmin={isAdmin}
+        onRename={(t) => onRename(board._id, t)}
+        onDelete={() => onDelete(board)}
+      />
 
       {loading && <p className="text-xs text-gray-500 px-2">Loading...</p>}
       {loadError && <p className="text-xs text-red-600 px-2">{loadError}</p>}
@@ -58,12 +61,12 @@ export default function List({ list }) {
         <Card key={card._id} card={card} onOpen={setOpenId} />
       ))}
 
-      <AddCardForm onAdd={handleAdd} />
+      {isAdmin && <AddCardForm onAdd={handleAdd} />}
 
       {openCard && (
         <CardModal
           card={openCard}
-          listTitle={list.title}
+          boardTitle={board.title}
           onClose={() => setOpenId(null)}
           onUpdate={handleUpdate}
           onDelete={handleDelete}

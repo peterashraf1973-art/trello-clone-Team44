@@ -4,7 +4,7 @@ import { resendVerificationRequest, verifyEmailRequest } from "../api/auth";
 import { useAuth } from "../context/AuthContext";
 import AuthLayout, { DevLink } from "./AuthLayout";
 
-const AFTER_VERIFY = "/boards";
+const AFTER_VERIFY = "/workspaces";
 
 // Two jobs:
 //  - /verify-email?token=…  → confirms the email from the link

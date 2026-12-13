@@ -4,7 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import AuthLayout from "./AuthLayout";
 
 // Change these to match the routes in App.jsx
-const AFTER_LOGIN = "/boards";
+const AFTER_LOGIN = "/workspaces";
 const VERIFY_PAGE = "/verify-email";
 
 export default function LoginPage() {

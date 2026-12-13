@@ -7,9 +7,9 @@ import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
 import VerifyEmailPage from "./pages/VerifyEmailPage";
 import ProfilePage from "./pages/ProfilePage";
-import BoardPage from "./pages/BoardPage";
 import WorkspacesPage from "./pages/WorkspacesPage";
 import NotFoundPage from "./pages/NotFoundPage";
+import WorkspacePage from "./pages/WorkspacePage";
 
 export default function App() {
   return (
@@ -25,8 +25,7 @@ export default function App() {
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/account" element={<Navigate to="/profile" replace />} />
           <Route path="/workspaces" element={<WorkspacesPage />} />
-          <Route path="/boards" element={<BoardPage />} />
-          <Route path="/boards/:boardId" element={<BoardPage />} />
+          <Route path="/workspaces/:workspaceId" element={<WorkspacePage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>

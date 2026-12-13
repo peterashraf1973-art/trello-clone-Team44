@@ -145,8 +145,8 @@ export default function ProfilePage() {
             <Link to="/" className="text-sm font-bold text-[#579dff]">
               Account
             </Link>
-            <Link to="/boards" className="text-xs text-slate-400 hover:text-slate-200">
-              Boards
+            <Link to="/workspaces" className="text-xs text-slate-400 hover:text-slate-200">
+              Workspaces
             </Link>
           </div>
           <div className="flex items-center gap-3">

@@ -4,7 +4,7 @@ import { toDateString, isOverdue } from "../../utils/dueDate";
 
 // The popup that opens when you click a card (rule CRD-2).
 // Labels, assignees and comments are added here later by their own components.
-export default function CardModal({ card, listTitle, onClose, onUpdate, onDelete }) {
+export default function CardModal({ card, boardTitle, onClose, onUpdate, onDelete }) {
   const [title, setTitle] = useState(card.title);
   const [editingDesc, setEditingDesc] = useState(false);
   const [desc, setDesc] = useState(card.description || "");
@@ -12,7 +12,10 @@ export default function CardModal({ card, listTitle, onClose, onUpdate, onDelete
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
+    const onKey = (e) => {
+      const typing = ["INPUT", "TEXTAREA"].includes(e.target.tagName);
+      if (e.key === "Escape" && !typing) onClose();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
@@ -29,10 +32,13 @@ export default function CardModal({ card, listTitle, onClose, onUpdate, onDelete
     }
   };
 
-  const saveTitle = async () => {
+    const saveTitle = async () => {
     const t = title.trim();
     if (!t) return setTitle(card.title);
-    if (t !== card.title) await run(() => onUpdate(card._id, { title: t }));
+    if (t !== card.title) {
+      const ok = await run(() => onUpdate(card._id, { title: t }));
+      setTitle(ok ? t : card.title);
+    }
   };
 
   const saveDesc = async () => {
@@ -71,7 +77,7 @@ export default function CardModal({ card, listTitle, onClose, onUpdate, onDelete
           onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
           className="w-full text-xl font-semibold bg-transparent rounded px-2 py-1 pr-8 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0079bf]"
         />
-        <p className="text-sm text-gray-500 px-2 mb-4">in list {listTitle}</p>
+        <p className="text-sm text-gray-500 px-2 mb-4">in list {boardTitle}</p>
 
         {error && <p className="text-sm text-red-600 bg-red-50 rounded px-3 py-2 mb-3">{error}</p>}
 
