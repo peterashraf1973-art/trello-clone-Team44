@@ -1,53 +1,94 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import {
+  changeAccountPassword,
+  getCurrentUser,
+  loginRequest,
+  registerRequest,
+  updateProfileAndVisibility,
+} from "../api/auth";
 
+const TOKEN_KEY = "auth_token";
 const AuthContext = createContext(null);
 
-const MOCK_USER = {
-  id: "mock-1",
-  name: "Marwan Ashraf",
-  email: "marwan@orbito.dev",
-  isVerified: true,
-  profile: {
-    publicName: "Marwan Ashraf",
-    bio: "Junior Computer & AI Engineering student building Orbito.",
-    avatarUrl: "",
-    headerColor: "#0c66e4",
-  },
-  visibility: {
-    avatar: "anyone",
-    fullName: "anyone",
-    publicName: "anyone",
-    bio: "workspace",
-  },
-};
-
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(MOCK_USER);
+  const [user, setUser] = useState(null);
+  // Only "loading" if there is a saved token to check on first render.
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(TOKEN_KEY)));
+
+  const setSessionToken = useCallback((token) => {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  }, []);
+
+  const logout = useCallback(() => {
+    setSessionToken(null);
+    setUser(null);
+  }, [setSessionToken]);
+
+  const refreshUser = useCallback(async () => {
+    const current = await getCurrentUser();
+    setUser(current);
+    return current;
+  }, []);
+
+  // Restore the session from a saved token.
+  useEffect(() => {
+    if (!localStorage.getItem(TOKEN_KEY)) return;
+    getCurrentUser()
+      .then((current) => setUser(current))
+      .catch(() => logout())
+      .finally(() => setLoading(false));
+  }, [logout]);
+
+  // The axios interceptor fires this on any 401 (expired token, password changed elsewhere…).
+  useEffect(() => {
+    const onUnauthorized = () => setUser(null);
+    window.addEventListener("auth:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("auth:unauthorized", onUnauthorized);
+  }, []);
+
+  const login = async (email, password) => {
+    const data = await loginRequest({ email, password });
+    setSessionToken(data.token);
+    setUser(data.user);
+    return data.user;
+  };
+
+  // Returns the whole response so the page can read devToken in development.
+  const register = async (name, email, password) => {
+    const data = await registerRequest({ name, email, password });
+    setSessionToken(data.token);
+    setUser(data.user);
+    return data;
+  };
 
   const updateProfile = async (payload) => {
-    setUser((prev) => ({
-      ...prev,
-      profile: { ...prev.profile, ...payload.profile },
-      visibility: { ...prev.visibility, ...payload.visibility },
-    }));
+    const data = await updateProfileAndVisibility(payload);
+    setUser(data.user);
+    return data;
   };
 
-  const changePassword = async () => {
-    // No-op while testing UI without backend
+  const changePassword = async (currentPassword, newPassword) => {
+    const data = await changeAccountPassword({ currentPassword, newPassword });
+    if (data.token) setSessionToken(data.token);
+    if (data.user) setUser(data.user);
+    return data;
   };
-
-  const logout = () => setUser(null);
 
   return (
     <AuthContext.Provider
       value={{
         user,
         setUser,
-        loading: false,
+        loading,
         isAuthenticated: Boolean(user),
+        login,
+        register,
+        logout,
+        refreshUser,
+        setSessionToken,
         updateProfile,
         changePassword,
-        logout,
       }}
     >
       {children}

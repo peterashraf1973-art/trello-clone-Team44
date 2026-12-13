@@ -2,9 +2,19 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import { User } from "../models/user.js";
 import { requireAuth } from "../middleware/auth.js";
+import {
+  validatePassword,
+  createToken,
+  hashToken,
+  RESET_TOKEN_TTL_MS,
+  VERIFICATION_TOKEN_TTL_MS,
+} from "../utils/password.js";
 
 const router = express.Router();
 const ALLOWED_VISIBILITY = new Set(["anyone", "workspace", "private"]);
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const IS_PROD = process.env.NODE_ENV === "production";
+const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
 
 function signToken(user, tokenVersion) {
   return jwt.sign(
@@ -13,6 +23,57 @@ function signToken(user, tokenVersion) {
     { expiresIn: "7d" }
   );
 }
+
+// No mail service yet: log the link, and in development also return the raw token
+// so the flow can be tested from the client or Postman.
+function deliverLink(kind, email, path, token) {
+  const link = `${CLIENT_URL}${path}?token=${token}`;
+  if (!IS_PROD) console.log(`[auth] ${kind} link for ${email}: ${link}`);
+  return IS_PROD ? {} : { devToken: token };
+}
+
+router.post("/register", async (req, res, next) => {
+  try {
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const password = req.body?.password;
+
+    if (name.length < 2 || name.length > 80) {
+      return res.status(400).json({ message: "Full name must be 2 to 80 characters" });
+    }
+    if (!EMAIL_RE.test(email)) {
+      return res.status(400).json({ message: "Enter a valid email address" });
+    }
+    const passwordError = validatePassword(password);
+    if (passwordError) {
+      return res.status(400).json({ message: passwordError });
+    }
+
+    if (await User.exists({ email })) {
+      return res.status(409).json({ message: "An account with this email already exists" });
+    }
+
+    const verification = createToken(VERIFICATION_TOKEN_TTL_MS);
+    const user = await User.create({
+      name,
+      email,
+      passwordHash: await User.hashPassword(password),
+      verificationTokenHash: verification.tokenHash,
+      verificationTokenExpires: verification.expires,
+    });
+
+    return res.status(201).json({
+      token: signToken(user, user.tokenVersion ?? 0),
+      user: user.toSafeUser(),
+      ...deliverLink("Verification", email, "/verify-email", verification.token),
+    });
+  } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(409).json({ message: "An account with this email already exists" });
+    }
+    next(err);
+  }
+});
 
 router.post("/login", async (req, res, next) => {
   try {
@@ -42,6 +103,118 @@ router.post("/login", async (req, res, next) => {
 
 router.get("/me", requireAuth, (req, res) => {
   return res.status(200).json({ user: req.user.toSafeUser() });
+});
+
+router.post("/verify-email", async (req, res, next) => {
+  try {
+    const token = typeof req.body?.token === "string" ? req.body.token : "";
+    if (!token) {
+      return res.status(400).json({ message: "Verification token is required" });
+    }
+
+    const user = await User.findOne({
+      verificationTokenHash: hashToken(token),
+      verificationTokenExpires: { $gt: new Date() },
+    });
+    if (!user) {
+      return res.status(400).json({ message: "Verification link is invalid or has expired" });
+    }
+
+    user.isVerified = true;
+    user.verificationTokenHash = undefined;
+    user.verificationTokenExpires = undefined;
+    await user.save();
+
+    return res.status(200).json({ message: "Email verified", user: user.toSafeUser() });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/resend-verification", requireAuth, async (req, res, next) => {
+  try {
+    const user = req.user;
+    if (user.isVerified) {
+      return res.status(400).json({ message: "Email is already verified" });
+    }
+
+    const verification = createToken(VERIFICATION_TOKEN_TTL_MS);
+    user.verificationTokenHash = verification.tokenHash;
+    user.verificationTokenExpires = verification.expires;
+    await user.save();
+
+    return res.status(200).json({
+      message: "Verification email sent",
+      ...deliverLink("Verification", user.email, "/verify-email", verification.token),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/forgot-password", async (req, res, next) => {
+  try {
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    if (!EMAIL_RE.test(email)) {
+      return res.status(400).json({ message: "Enter a valid email address" });
+    }
+
+    // Same answer whether or not the account exists, so emails can't be probed.
+    const genericResponse = {
+      message: "If an account exists for that email, a reset link has been sent.",
+    };
+
+    const user = await User.findOne({ email });
+    if (!user) {
+      return res.status(200).json(genericResponse);
+    }
+
+    const reset = createToken(RESET_TOKEN_TTL_MS);
+    user.resetTokenHash = reset.tokenHash;
+    user.resetTokenExpires = reset.expires;
+    await user.save();
+
+    return res.status(200).json({
+      ...genericResponse,
+      ...deliverLink("Password reset", email, "/reset-password", reset.token),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/reset-password", async (req, res, next) => {
+  try {
+    const token = typeof req.body?.token === "string" ? req.body.token : "";
+    const newPassword = req.body?.newPassword;
+
+    if (!token) {
+      return res.status(400).json({ message: "Reset token is required" });
+    }
+    const passwordError = validatePassword(newPassword);
+    if (passwordError) {
+      return res.status(400).json({ message: passwordError });
+    }
+
+    const user = await User.findOne({
+      resetTokenHash: hashToken(token),
+      resetTokenExpires: { $gt: new Date() },
+    });
+    if (!user) {
+      return res.status(400).json({ message: "Reset link is invalid or has expired" });
+    }
+
+    user.passwordHash = await User.hashPassword(newPassword);
+    user.passwordChangedAt = new Date();
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1; // sign out every existing session
+    user.resetTokenHash = undefined;
+    user.resetTokenExpires = undefined;
+    await user.save();
+
+    return res.status(200).json({ message: "Password reset. Please log in with your new password." });
+  } catch (err) {
+    next(err);
+  }
 });
 
 router.patch("/profile", requireAuth, async (req, res, next) => {
@@ -121,8 +294,9 @@ router.patch("/change-password", requireAuth, async (req, res, next) => {
       return res.status(400).json({ message: "Current password and new password are required" });
     }
 
-    if (newPassword.length < 8) {
-      return res.status(400).json({ message: "New password must be at least 8 characters" });
+    const passwordError = validatePassword(newPassword);
+    if (passwordError) {
+      return res.status(400).json({ message: passwordError });
     }
 
     if (currentPassword === newPassword) {

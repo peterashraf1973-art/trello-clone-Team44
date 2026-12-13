@@ -32,11 +32,16 @@ const userSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
-    passwordChangedAt: {
+     passwordChangedAt: {
       type: Date,
       default: null,
     },
+    verificationTokenHash: { type: String, select: false },
+    verificationTokenExpires: { type: Date, select: false },
+    resetTokenHash: { type: String, select: false },
+    resetTokenExpires: { type: Date, select: false },
     profile: {
+    
       publicName: {
         type: String,
         trim: true,

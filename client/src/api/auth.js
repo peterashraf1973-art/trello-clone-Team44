@@ -19,3 +19,26 @@ export async function changeAccountPassword(payload) {
   const { data } = await api.patch("/auth/change-password", payload);
   return data;
 }
+export async function registerRequest(details) {
+  const { data } = await api.post("/auth/register", details);
+  return data;
+}
+export async function verifyEmailRequest(token) {
+  const { data } = await api.post("/auth/verify-email", { token });
+  return data;
+}
+
+export async function resendVerificationRequest() {
+  const { data } = await api.post("/auth/resend-verification");
+  return data;
+}
+
+export async function forgotPasswordRequest(email) {
+  const { data } = await api.post("/auth/forgot-password", { email });
+  return data;
+}
+
+export async function resetPasswordRequest(token, newPassword) {
+  const { data } = await api.post("/auth/reset-password", { token, newPassword });
+  return data;
+}
