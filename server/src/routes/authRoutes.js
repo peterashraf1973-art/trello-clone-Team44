@@ -9,6 +9,7 @@ import {
   RESET_TOKEN_TTL_MS,
   VERIFICATION_TOKEN_TTL_MS,
 } from "../utils/password.js";
+import { isMailConfigured, sendPasswordResetEmail, sendVerificationEmail } from "../utils/mailer.js";
 
 const router = express.Router();
 const ALLOWED_VISIBILITY = new Set(["anyone", "workspace", "private"]);
@@ -24,12 +25,25 @@ function signToken(user, tokenVersion) {
   );
 }
 
-// No mail service yet: log the link, and in development also return the raw token
-// so the flow can be tested from the client or Postman.
-function deliverLink(kind, email, path, token) {
+// Emails the link when SMTP is set up in .env. Without SMTP (or if sending fails) in
+// development, it logs the link and returns the raw token so the client can show a dev link.
+// A failed email never fails the request: the user can ask for a new link.
+async function deliverLink(kind, user, path, token) {
   const link = `${CLIENT_URL}${path}?token=${token}`;
-  if (!IS_PROD) console.log(`[auth] ${kind} link for ${email}: ${link}`);
-  return IS_PROD ? {} : { devToken: token };
+  const sendEmail = kind === "reset" ? sendPasswordResetEmail : sendVerificationEmail;
+
+  if (isMailConfigured()) {
+    try {
+      await sendEmail(user, link);
+      return { emailSent: true };
+    } catch (err) {
+      console.error(`[auth] Could not send ${kind} email to ${user.email}:`, err.message);
+    }
+  }
+
+  if (IS_PROD) return { emailSent: false };
+  console.log(`[auth] ${kind} link for ${user.email}: ${link}`);
+  return { emailSent: false, devToken: token };
 }
 
 router.post("/register", async (req, res, next) => {
@@ -65,7 +79,7 @@ router.post("/register", async (req, res, next) => {
     return res.status(201).json({
       token: signToken(user, user.tokenVersion ?? 0),
       user: user.toSafeUser(),
-      ...deliverLink("Verification", email, "/verify-email", verification.token),
+      ...(await deliverLink("verification", user, "/verify-email", verification.token)),
     });
   } catch (err) {
     if (err?.code === 11000) {
@@ -143,9 +157,14 @@ router.post("/resend-verification", requireAuth, async (req, res, next) => {
     user.verificationTokenExpires = verification.expires;
     await user.save();
 
+    const delivery = await deliverLink("verification", user, "/verify-email", verification.token);
     return res.status(200).json({
-      message: "Verification email sent",
-      ...deliverLink("Verification", user.email, "/verify-email", verification.token),
+      message: delivery.emailSent
+        ? "Verification email sent"
+        : delivery.devToken
+          ? "Email isn't set up on this server yet. Use the dev link below."
+          : "We couldn't send the email right now. Try again in a minute.",
+      ...delivery,
     });
   } catch (err) {
     next(err);
@@ -174,10 +193,9 @@ router.post("/forgot-password", async (req, res, next) => {
     user.resetTokenExpires = reset.expires;
     await user.save();
 
-    return res.status(200).json({
-      ...genericResponse,
-      ...deliverLink("Password reset", email, "/reset-password", reset.token),
-    });
+    // Only pass on the dev token: emailSent would reveal that the account exists.
+    const { devToken } = await deliverLink("reset", user, "/reset-password", reset.token);
+    return res.status(200).json({ ...genericResponse, ...(devToken ? { devToken } : {}) });
   } catch (err) {
     next(err);
   }
