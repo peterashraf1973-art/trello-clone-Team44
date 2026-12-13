@@ -30,3 +30,10 @@ export async function requireAuth(req, res, next) {
     return res.status(401).json({ message: "Not logged in" });
   }
 }
+
+export function requireVerified(req, res, next) {
+  if (!req.user.isVerified) {
+    return res.status(403).json({ message: "Please verify your email first" });
+  }
+  next();
+}

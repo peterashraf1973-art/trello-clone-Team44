@@ -4,27 +4,32 @@ import AddCardForm from "./AddCardForm";
 import CardModal from "../card/CardModal";
 import { getCards, createCard, updateCard, deleteCard } from "../../api/cards";
 
-export default function List({ list, boardId }) {
+export default function List({ list }) {
   const [cards, setCards] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [openId, setOpenId] = useState(null);
 
   useEffect(() => {
+    let ignore = false;
     setLoading(true);
     getCards(list._id)
       .then((data) => {
+        if (ignore) return;
         setCards(data);
         setLoadError("");
       })
-      .catch(() => setLoadError("Could not load cards"))
-      .finally(() => setLoading(false));
+      .catch(() => !ignore && setLoadError("Could not load cards"))
+      .finally(() => !ignore && setLoading(false));
+    return () => {
+      ignore = true;
+    };
   }, [list._id]);
 
   // These three do NOT catch errors: AddCardForm and CardModal catch them
   // and show the message next to the form that caused it.
   const handleAdd = async (title) => {
-    const card = await createCard({ title, list: list._id, board: boardId });
+    const card = await createCard({ title, board: list._id });
     setCards((prev) => [...prev, card]);
   };
 

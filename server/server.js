@@ -9,7 +9,6 @@ import workspaceRoutes from "./src/routes/workspaceRoutes.js";
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use("/api/cards", cardRoutes);
 
 app.use(helmet());
 app.use(
@@ -22,6 +21,8 @@ app.use(express.json({ limit: "100kb" }));
 
 app.use("/api/auth", authRoutes);
 app.use("/api/workspaces", workspaceRoutes);
+
+app.use("/api/cards", cardRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ message: "Not found" });

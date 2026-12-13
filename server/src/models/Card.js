@@ -1,16 +1,23 @@
 import mongoose from "mongoose";
 
+const ref = (name) => ({ type: mongoose.Schema.Types.ObjectId, ref: name });
+
 const cardSchema = new mongoose.Schema(
   {
-    title: { type: String, required: true, trim: true, maxlength: 200 },
+    title: { type: String, required: true, trim: true, minlength: 1, maxlength: 200 },
     description: { type: String, default: "", maxlength: 5000 },
-    board: { type: mongoose.Schema.Types.ObjectId, ref: "Board", required: true },
+    board: { ...ref("Board"), required: true },
+    workspace: { ...ref("Workspace"), required: true },
+    creator: { ...ref("User"), required: true },
     position: { type: Number, required: true },
-    assignees: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    assignees: [ref("User")],
     labels: [{ name: String, color: String }],
     dueDate: { type: Date, default: null },
   },
   { timestamps: true }
 );
+
+cardSchema.index({ board: 1, position: 1 });
+cardSchema.index({ workspace: 1 });
 
 export default mongoose.model("Card", cardSchema);
