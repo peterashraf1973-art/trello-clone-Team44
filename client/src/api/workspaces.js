@@ -1,3 +1,4 @@
+
 import api from "./axios";
 
 export const listWorkspaces = () => api.get("/workspaces").then((r) => r.data);
@@ -16,3 +17,7 @@ export const setMemberRole = (id, userId, role) =>
   api.patch(`/workspaces/${id}/members/${userId}`, { role }).then((r) => r.data);
 export const removeMember = (id, userId) =>
   api.delete(`/workspaces/${id}/members/${userId}`).then((r) => r.data);
+export async function summarizeWorkspace(workspaceId) {
+  const { data } = await api.post(`/workspaces/${workspaceId}/summarize`);
+  return data;
+}

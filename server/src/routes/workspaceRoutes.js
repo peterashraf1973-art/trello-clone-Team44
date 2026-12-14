@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 import { requireAuth } from "../middleware/auth.js";
 import { requireVerified } from "../middleware/requireVerified.js";
@@ -8,6 +9,7 @@ import {
   getWorkspace,
   renameWorkspace,
   setViewSetting,
+  summarizeWorkspace,
 } from "../controllers/workspaceController.js";
 
 import {
@@ -27,6 +29,7 @@ router.post("/", createWorkspace);
 router.get("/:workspaceId", loadWorkspace, getWorkspace);
 router.patch("/:workspaceId", loadWorkspace, requireAdmin, renameWorkspace);
 router.patch("/:workspaceId/view", loadWorkspace, setViewSetting);
+router.post("/:workspaceId/summarize", loadWorkspace, summarizeWorkspace);
 
 router.post("/:workspaceId/invites", loadWorkspace, requestInvite);
 router.get("/:workspaceId/invites", loadWorkspace, requireAdmin, listInvites);
