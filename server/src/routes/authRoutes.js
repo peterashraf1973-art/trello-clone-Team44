@@ -267,11 +267,18 @@ router.patch("/profile", requireAuth, async (req, res, next) => {
 
     if (profile.avatarUrl !== undefined) {
       const avatarUrl = typeof profile.avatarUrl === "string" ? profile.avatarUrl.trim() : "";
-      if (avatarUrl.length > 500) {
-        return res.status(400).json({ message: "Avatar URL is too long" });
+      const isDataImage = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(avatarUrl);
+      const maxAvatarLength = isDataImage ? 150000 : 500;
+
+      if (avatarUrl.length > maxAvatarLength) {
+        return res.status(400).json({
+          message: isDataImage ? "Uploaded image is too large" : "Avatar URL is too long",
+        });
       }
-      if (avatarUrl && !/^https?:\/\//i.test(avatarUrl)) {
-        return res.status(400).json({ message: "Avatar URL must start with http:// or https://" });
+      if (avatarUrl && !isDataImage && !/^https?:\/\//i.test(avatarUrl)) {
+        return res.status(400).json({
+          message: "Avatar must be an uploaded image or start with http:// or https://",
+        });
       }
       user.profile.avatarUrl = avatarUrl;
     }

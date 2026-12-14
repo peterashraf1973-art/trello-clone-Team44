@@ -3,6 +3,32 @@ import { Link, useNavigate } from "react-router-dom";
 import { changeAccountPassword, updateProfileAndVisibility } from "../api/auth";
 import { useAuth } from "../context/AuthContext";
 
+function compressImageToDataUrl(file, maxSize = 256, quality = 0.85) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const width = Math.round(img.width * scale);
+        const height = Math.round(img.height * scale);
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function VisibilityControl({ label, value, onChange }) {
   return (
     <div className="flex flex-col justify-between gap-2 border-t border-slate-800 pt-4 sm:flex-row sm:items-center">
@@ -20,6 +46,44 @@ function VisibilityControl({ label, value, onChange }) {
   );
 }
 
+function PasswordInput({
+  id,
+  label,
+  value,
+  onChange,
+  visible,
+  onToggleVisibility,
+  minLength,
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-xs font-semibold text-slate-400">
+        {label}
+      </label>
+      <div className="mt-1.5 flex items-center gap-2">
+        <input
+          id={id}
+          type={visible ? "text" : "password"}
+          required
+          minLength={minLength}
+          value={value}
+          onChange={onChange}
+          className="w-full rounded-md border border-slate-700 bg-[#161a1d] px-3 py-2 text-sm text-white focus:border-[#579dff] focus:outline-none"
+        />
+        <button
+          type="button"
+          onClick={onToggleVisibility}
+          aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          aria-pressed={visible}
+          className="shrink-0 rounded-md border border-slate-700 bg-[#161a1d] px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:border-[#579dff] hover:text-[#579dff]"
+        >
+          {visible ? "Hide" : "Show"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function ProfilePage() {
   const navigate = useNavigate();
   const { user, loading, logout, setUser, setSessionToken } = useAuth();
@@ -30,6 +94,7 @@ export default function ProfilePage() {
   const [publicName, setPublicName] = useState("");
   const [bio, setBio] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [imgError, setImgError] = useState(false);
   const [headerColor, setHeaderColor] = useState("#0c66e4");
   const [visibility, setVisibility] = useState({
     avatar: "anyone",
@@ -44,6 +109,11 @@ export default function ProfilePage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPasswords, setShowPasswords] = useState({
+    current: false,
+    newPass: false,
+    confirm: false,
+  });
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordMsg, setPasswordMsg] = useState(null);
 
@@ -63,10 +133,38 @@ export default function ProfilePage() {
     setVisibility({
       avatar: user.visibility?.avatar || "anyone",
       fullName: user.visibility?.fullName || "anyone",
-      publicName: user.visibility?.publicName || "anyone",
+      publicName: "anyone",
       bio: user.visibility?.bio || "workspace",
     });
   }, [user]);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [avatarUrl]);
+
+  async function handleAvatarFileChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setProfileMsg({ type: "err", text: "Please select a valid image file." });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setProfileMsg({ type: "err", text: "Image must be smaller than 5 MB." });
+      return;
+    }
+
+    try {
+      setProfileMsg(null);
+      const dataUrl = await compressImageToDataUrl(file);
+      setAvatarUrl(dataUrl);
+    } catch (err) {
+      setProfileMsg({ type: "err", text: err.message || "Failed to process image." });
+    } finally {
+      e.target.value = "";
+    }
+  }
 
   async function handleSaveProfile(e) {
     e.preventDefault();
@@ -76,7 +174,7 @@ export default function ProfilePage() {
       const res = await updateProfileAndVisibility({
         name,
         profile: { publicName, bio, avatarUrl, headerColor },
-        visibility,
+        visibility: { ...visibility, publicName: "anyone" },
       });
       setUser(res.user);
       setProfileMsg({ type: "ok", text: res.message || "Saved." });
@@ -111,6 +209,7 @@ export default function ProfilePage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      setShowPasswords({ current: false, newPass: false, confirm: false });
       setPasswordMsg({ type: "ok", text: res.message || "Password changed." });
     } catch (err) {
       setPasswordMsg({
@@ -170,7 +269,7 @@ export default function ProfilePage() {
           <button
             type="button"
             onClick={() => setTab("profile")}
-            className={`w-full rounded-md px-3.5 py-2.5 text-left text-sm font-medium ${
+            className={`w-full rounded-md px-3.5 py-2.5 text-left text-sm font-medium transition-colors duration-200 ${
               tab === "profile" ? "bg-[#1c2b41] text-[#579dff]" : "text-slate-300 hover:bg-slate-800"
             }`}
           >
@@ -179,7 +278,7 @@ export default function ProfilePage() {
           <button
             type="button"
             onClick={() => setTab("password")}
-            className={`w-full rounded-md px-3.5 py-2.5 text-left text-sm font-medium ${
+            className={`w-full rounded-md px-3.5 py-2.5 text-left text-sm font-medium transition-colors duration-200 ${
               tab === "password" ? "bg-[#1c2b41] text-[#579dff]" : "text-slate-300 hover:bg-slate-800"
             }`}
           >
@@ -189,7 +288,7 @@ export default function ProfilePage() {
 
         <main className="md:col-span-9">
           {tab === "profile" ? (
-            <form onSubmit={handleSaveProfile} className="space-y-6">
+            <form key="profile" onSubmit={handleSaveProfile} className="animate-tab space-y-6">
               <div>
                 <h1 className="text-2xl font-bold text-white">Profile and visibility</h1>
                 <p className="mt-1 text-sm text-slate-400">
@@ -210,116 +309,139 @@ export default function ProfilePage() {
               )}
 
               <section className="overflow-hidden rounded-lg border border-slate-800 bg-[#1d2125]">
-                <div className="h-24 px-6" style={{ backgroundColor: headerColor }}>
-                  <div className="flex h-20 w-20 translate-y-14 items-center justify-center overflow-hidden rounded-full border-4 border-[#1d2125] bg-[#227d9b] text-xl font-bold text-white">
-                    {avatarUrl ? (
-                      <img src={avatarUrl} alt={publicName || name} className="h-full w-full object-cover" />
-                    ) : (
-                      initials
-                    )}
-                  </div>
-                </div>
+                <div className="h-16 w-full" style={{ backgroundColor: headerColor }} />
 
-                <div className="space-y-4 px-6 pb-5 pt-12">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-400">Avatar URL</label>
-                      <input
-                        type="url"
-                        value={avatarUrl}
-                        onChange={(e) => setAvatarUrl(e.target.value)}
-                        placeholder="https://..."
-                        className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#161a1d] px-3 py-2 text-sm text-white focus:border-[#579dff] focus:outline-none"
-                      />
+                <div className="space-y-6 p-6">
+                  <div className="grid gap-6 sm:grid-cols-2">
+                    <div className="space-y-3">
+                      <span className="block text-xs font-semibold text-slate-400">
+                        Profile photo
+                      </span>
+                      <div className="flex items-center gap-4">
+                        <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-slate-700 bg-[#227d9b] text-lg font-bold text-white">
+                          {avatarUrl && !imgError ? (
+                            <img
+                              src={avatarUrl}
+                              alt={publicName || name}
+                              onError={() => setImgError(true)}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            initials
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="cursor-pointer rounded-md border border-slate-700 bg-[#161a1d] px-3 py-2 text-xs font-semibold text-slate-100 transition-colors hover:border-[#579dff] hover:text-[#579dff]">
+                            Upload photo
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={handleAvatarFileChange}
+                              className="hidden"
+                            />
+                          </label>
+
+                          {avatarUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setAvatarUrl("")}
+                              className="rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-400 hover:border-rose-500/60 hover:text-rose-300"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-400">Header color</label>
-                      <div className="mt-1.5 flex items-center gap-3">
+
+                    <div className="space-y-3">
+                      <label className="block text-xs font-semibold text-slate-400">
+                        Header color
+                      </label>
+                      <div className="flex items-center gap-3">
                         <input
                           type="color"
                           value={headerColor}
                           onChange={(e) => setHeaderColor(e.target.value)}
-                          className="h-9 w-12 cursor-pointer rounded border border-slate-700 bg-transparent"
+                          className="h-10 w-14 cursor-pointer rounded border border-slate-700 bg-transparent"
                         />
                         <span className="text-sm text-slate-300">{headerColor}</span>
                       </div>
                     </div>
                   </div>
 
-                  <VisibilityControl
-                    label="Who can see your profile photo and header?"
-                    value={visibility.avatar}
-                    onChange={(v) => setVisibility((prev) => ({ ...prev, avatar: v }))}
-                  />
-                </div>
-              </section>
+                  <div className="space-y-4 border-t border-slate-800 pt-5">
+                    <h2 className="text-base font-bold text-white">About you</h2>
 
-              <section className="space-y-4 rounded-lg border border-slate-800 bg-[#1d2125] p-6">
-                <h2 className="text-base font-bold text-white">About you</h2>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-400">
+                          Full name
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#161a1d] px-3 py-2 text-sm text-white focus:border-[#579dff] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-400">
+                          Public name
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={publicName}
+                          onChange={(e) => setPublicName(e.target.value)}
+                          className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#161a1d] px-3 py-2 text-sm text-white focus:border-[#579dff] focus:outline-none"
+                        />
+                      </div>
+                    </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-400">Full name</label>
-                    <input
-                      type="text"
-                      required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#161a1d] px-3 py-2 text-sm text-white focus:border-[#579dff] focus:outline-none"
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-400">Bio</label>
+                      <textarea
+                        rows={3}
+                        maxLength={300}
+                        value={bio}
+                        onChange={(e) => setBio(e.target.value)}
+                        className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#161a1d] px-3 py-2 text-sm text-white focus:border-[#579dff] focus:outline-none"
+                      />
+                    </div>
+
+                    <VisibilityControl
+                      label="Who can see your full name?"
+                      value={visibility.fullName}
+                      onChange={(v) => setVisibility((prev) => ({ ...prev, fullName: v }))}
+                    />
+                    <VisibilityControl
+                      label="Who can see your bio?"
+                      value={visibility.bio}
+                      onChange={(v) => setVisibility((prev) => ({ ...prev, bio: v }))}
+                    />
+                    <VisibilityControl
+                      label="Who can see your profile photo and header?"
+                      value={visibility.avatar}
+                      onChange={(v) => setVisibility((prev) => ({ ...prev, avatar: v }))}
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-400">Public name</label>
-                    <input
-                      type="text"
-                      required
-                      value={publicName}
-                      onChange={(e) => setPublicName(e.target.value)}
-                      className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#161a1d] px-3 py-2 text-sm text-white focus:border-[#579dff] focus:outline-none"
-                    />
+
+                  <div className="flex justify-end pt-2">
+                    <button
+                      type="submit"
+                      disabled={savingProfile}
+                      className="rounded-md bg-[#579dff] px-5 py-2 text-sm font-semibold text-[#101214] hover:bg-[#85b8ff] disabled:opacity-60"
+                    >
+                      {savingProfile ? "Saving..." : "Save changes"}
+                    </button>
                   </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400">Bio</label>
-                  <textarea
-                    rows={3}
-                    maxLength={300}
-                    value={bio}
-                    onChange={(e) => setBio(e.target.value)}
-                    className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#161a1d] px-3 py-2 text-sm text-white focus:border-[#579dff] focus:outline-none"
-                  />
-                </div>
-
-                <VisibilityControl
-                  label="Who can see your full name?"
-                  value={visibility.fullName}
-                  onChange={(v) => setVisibility((prev) => ({ ...prev, fullName: v }))}
-                />
-                <VisibilityControl
-                  label="Who can see your public name?"
-                  value={visibility.publicName}
-                  onChange={(v) => setVisibility((prev) => ({ ...prev, publicName: v }))}
-                />
-                <VisibilityControl
-                  label="Who can see your bio?"
-                  value={visibility.bio}
-                  onChange={(v) => setVisibility((prev) => ({ ...prev, bio: v }))}
-                />
-
-                <div className="flex justify-end pt-2">
-                  <button
-                    type="submit"
-                    disabled={savingProfile}
-                    className="rounded-md bg-[#579dff] px-5 py-2 text-sm font-semibold text-[#101214] hover:bg-[#85b8ff] disabled:opacity-60"
-                  >
-                    {savingProfile ? "Saving..." : "Save changes"}
-                  </button>
                 </div>
               </section>
             </form>
           ) : (
-            <form onSubmit={handleChangePassword} className="space-y-6">
+            <form key="password" onSubmit={handleChangePassword} className="animate-tab space-y-6">
               <div>
                 <h1 className="text-2xl font-bold text-white">Change password</h1>
                 <p className="mt-1 text-sm text-slate-400">
@@ -340,38 +462,38 @@ export default function ProfilePage() {
               )}
 
               <section className="space-y-4 rounded-lg border border-slate-800 bg-[#1d2125] p-6">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400">Current password</label>
-                  <input
-                    type="password"
-                    required
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#161a1d] px-3 py-2 text-sm text-white focus:border-[#579dff] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400">New password</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#161a1d] px-3 py-2 text-sm text-white focus:border-[#579dff] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400">Confirm new password</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#161a1d] px-3 py-2 text-sm text-white focus:border-[#579dff] focus:outline-none"
-                  />
-                </div>
+                <PasswordInput
+                  id="current-password"
+                  label="Current password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  visible={showPasswords.current}
+                  onToggleVisibility={() =>
+                    setShowPasswords((prev) => ({ ...prev, current: !prev.current }))
+                  }
+                />
+                <PasswordInput
+                  id="new-password"
+                  label="New password"
+                  minLength={8}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  visible={showPasswords.newPass}
+                  onToggleVisibility={() =>
+                    setShowPasswords((prev) => ({ ...prev, newPass: !prev.newPass }))
+                  }
+                />
+                <PasswordInput
+                  id="confirm-password"
+                  label="Confirm new password"
+                  minLength={8}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  visible={showPasswords.confirm}
+                  onToggleVisibility={() =>
+                    setShowPasswords((prev) => ({ ...prev, confirm: !prev.confirm }))
+                  }
+                />
                 <div className="flex justify-end pt-2">
                   <button
                     type="submit"

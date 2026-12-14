@@ -32,7 +32,7 @@ const userSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
-     passwordChangedAt: {
+    passwordChangedAt: {
       type: Date,
       default: null,
     },
@@ -41,7 +41,6 @@ const userSchema = new mongoose.Schema(
     resetTokenHash: { type: String, select: false },
     resetTokenExpires: { type: Date, select: false },
     profile: {
-    
       publicName: {
         type: String,
         trim: true,
@@ -57,7 +56,7 @@ const userSchema = new mongoose.Schema(
       avatarUrl: {
         type: String,
         trim: true,
-        maxlength: 500,
+        maxlength: 150000,
         default: "",
       },
       headerColor: {
