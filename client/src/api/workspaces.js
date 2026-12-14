@@ -7,3 +7,12 @@ export const renameWorkspace = (id, name) =>
   api.patch(`/workspaces/${id}`, { name }).then((r) => r.data);
 export const setViewSetting = (id, view) =>
   api.patch(`/workspaces/${id}/view`, { view }).then((r) => r.data);
+export const requestInvite = (id, email) =>
+  api.post(`/workspaces/${id}/invites`, { email }).then((r) => r.data);
+export const listInvites = (id) => api.get(`/workspaces/${id}/invites`).then((r) => r.data);
+export const decideInvite = (id, inviteId, decision) =>
+  api.post(`/workspaces/${id}/invites/${inviteId}/${decision}`).then((r) => r.data);
+export const setMemberRole = (id, userId, role) =>
+  api.patch(`/workspaces/${id}/members/${userId}`, { role }).then((r) => r.data);
+export const removeMember = (id, userId) =>
+  api.delete(`/workspaces/${id}/members/${userId}`).then((r) => r.data);

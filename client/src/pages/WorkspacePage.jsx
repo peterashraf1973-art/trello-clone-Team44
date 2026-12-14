@@ -3,22 +3,36 @@ import { useParams } from "react-router-dom";
 import WorkspaceShell from "../components/workspaces/WorkspaceShell";
 import NameForm from "../components/workspaces/NameForm";
 import BoardsSlot from "../components/workspaces/BoardsSlot";
-import { getWorkspace, renameWorkspace, setViewSetting } from "../api/workspaces";
+import MembersPanel from "../components/workspaces/MembersPanel";
+import { getWorkspace, listInvites, renameWorkspace, setViewSetting } from "../api/workspaces";
 
 const VIEWS = [
   { value: "all", label: "Whole workspace" },
   { value: "assigned", label: "Only my cards" },
 ];
 
+async function load(id) {
+  const data = await getWorkspace(id);
+  return [data, data.role === "member" ? [] : await listInvites(id)];
+}
+
 function WorkspaceContent({ id }) {
   const [workspace, setWorkspace] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [viewError, setViewError] = useState("");
   const [renaming, setRenaming] = useState(false);
+  const [invites, setInvites] = useState([]);
+  const [showMembers, setShowMembers] = useState(false);
+
+  const apply = ([data, pending]) => {
+    setWorkspace(data);
+    setInvites(pending);
+  };
+  const refresh = () => load(id).then(apply);
 
   useEffect(() => {
-    getWorkspace(id)
-      .then(setWorkspace)
+    load(id)
+      .then(apply)
       .catch((err) =>
         setLoadError(err.response?.status === 404 ? "Workspace not found." : "Couldn't load this workspace. Reload to try again.")
       );
@@ -33,7 +47,6 @@ function WorkspaceContent({ id }) {
     setRenaming(false);
   };
 
-  // Reload after saving, because the server decides which cards each view includes.
   const changeView = async (view) => {
     setViewError("");
     try {
@@ -63,6 +76,19 @@ function WorkspaceContent({ id }) {
           </div>
         )}
 
+        <button
+          onClick={() => setShowMembers((open) => !open)}
+          aria-expanded={showMembers}
+          className="ml-auto flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold cursor-pointer hover:bg-slate-50"
+        >
+          Members
+          {invites.length > 0 && (
+            <span aria-label={`${invites.length} pending requests`} className="rounded-full bg-[#0c66e4] px-2 text-xs text-white">
+              {invites.length}
+            </span>
+          )}
+        </button>
+
         {workspace.role === "member" && (
           <div role="group" aria-label="Card view" className="flex rounded-lg border border-[#0c66e4] overflow-hidden text-sm">
             {VIEWS.map((v) => (
@@ -79,6 +105,8 @@ function WorkspaceContent({ id }) {
         )}
       </div>
       {viewError && <p role="alert" className="px-6 text-sm text-[#b42318]">{viewError}</p>}
+
+      {showMembers && <MembersPanel workspace={workspace} invites={invites} onChange={refresh} />}
 
       <BoardsSlot boards={workspace.boards} role={workspace.role} view={workspace.view} />
     </main>
