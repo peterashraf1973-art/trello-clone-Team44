@@ -7,6 +7,7 @@ import { connectDB } from "./src/config/db.js";
 import authRoutes from "./src/routes/authRoutes.js";
 import workspaceRoutes from "./src/routes/workspaceRoutes.js";
 import boardRoutes from "./src/routes/boardRoutes.js";
+import notificationRoutes from "./src/routes/notificationRoutes.js";
 const app = express();
 const PORT = process.env.PORT || 5000;
 
@@ -25,7 +26,7 @@ app.use("/api/workspaces", workspaceRoutes);
 
 app.use("/api/cards", cardRoutes);
 app.use("/api/boards", boardRoutes);
-
+app.use("/api/notifications", notificationRoutes);
 app.use((_req, res) => {
   res.status(404).json({ message: "Not found" });
 });

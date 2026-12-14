@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import NotificationBell from "../notifications/NotificationBell";
 
-// Header and login guard for the workspace pages.
 export default function WorkspaceShell({ children }) {
   const { user, loading, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -49,6 +49,8 @@ export default function WorkspaceShell({ children }) {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <Link to="/workspaces" className="text-xl font-bold tracking-tight text-[#0c66e4]">Orbito</Link>
+          <div className="flex items-center gap-2">
+          <NotificationBell />
           <div className="relative flex items-center text-sm" ref={menuRef}>
             <button
               type="button"
@@ -96,6 +98,7 @@ export default function WorkspaceShell({ children }) {
                 </button>
               </div>
             )}
+          </div>
           </div>
         </div>
       </header>

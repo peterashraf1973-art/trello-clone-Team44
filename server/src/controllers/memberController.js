@@ -3,6 +3,7 @@ import Card from "../models/Card.js";
 import Invite from "../models/Invite.js";
 import Workspace from "../models/Workspace.js";
 import { User } from "../models/user.js";
+import { notify } from "../utils/notify.js";
 
 const fail = (res, status, message) => res.status(status).json({ message });
 
@@ -39,7 +40,15 @@ export async function requestInvite(req, res) {
     if (err.code === 11000) return fail(res, 409, "A request for that person is already waiting");
     throw err;
   }
-  if (isAdmin) await addMember(workspace._id, friend._id);
+  if (isAdmin) {
+    await addMember(workspace._id, friend._id);
+  } else {
+    await notify([workspace.owner, ...workspace.admins], {
+      type: "invite_request",
+      text: `${nameOf(user)} asked to add ${nameOf(friend)} to ${workspace.name}`,
+      workspace: workspace._id,
+    });
+  }
 
   res.status(201).json({ added: isAdmin, message: isAdmin ? "Added" : "Sent to the admins for approval" });
 }
@@ -63,7 +72,15 @@ const decide = (status) => async (req, res) => {
     ));
   if (!invite) return fail(res, 404, "This request is no longer waiting");
 
-  if (status === "approved") await addMember(req.workspace._id, invite.invitedUser);
+  if (status === "approved") {
+    await addMember(req.workspace._id, invite.invitedUser);
+    const friend = await User.findById(invite.invitedUser);
+    await notify(invite.requester, {
+      type: "invite_joined",
+      text: `${nameOf(friend)} joined ${req.workspace.name}`,
+      workspace: req.workspace._id,
+    });
+  }
   res.json({ status });
 };
 
@@ -83,8 +100,19 @@ export async function setRole(req, res) {
   const role = req.body?.role;
   if (!["admin", "member"].includes(role)) return fail(res, 400, "Role must be 'admin' or 'member'");
 
+  const changed = req.workspace.isAdmin(target) !== (role === "admin");
   const change = role === "admin" ? "$addToSet" : "$pull";
   await Workspace.updateOne({ _id: req.workspace._id }, { [change]: { admins: target } });
+  if (changed) {
+    await notify(target, {
+      type: role === "admin" ? "promoted" : "demoted",
+      text:
+        role === "admin"
+          ? `You are now an admin of ${req.workspace.name}`
+          : `You are no longer an admin of ${req.workspace.name}`,
+      workspace: req.workspace._id,
+    });
+  }
   res.json({ role });
 }
 
@@ -103,5 +131,10 @@ export async function removeMember(req, res) {
     { $pull: { members: { user: target }, admins: target } }
   );
   await Card.updateMany({ workspace: workspace._id }, { $pull: { assignees: target } });
+  await notify(target, {
+    type: "removed",
+    text: `You were removed from ${workspace.name}`,
+    workspace: workspace._id,
+  });
   res.json({ message: "Member removed" });
 }
