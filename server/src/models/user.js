@@ -21,7 +21,16 @@ const userSchema = new mongoose.Schema(
     },
     passwordHash: {
       type: String,
-      required: true,
+      // Accounts created with "Sign in with Google" have no password until they set one.
+      required: function () {
+        return !this.googleId;
+      },
+      select: false,
+    },
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true,
       select: false,
     },
     isVerified: {
@@ -101,7 +110,8 @@ userSchema.pre("validate", function () {
   }
 });
 
-userSchema.methods.verifyPassword = function (plainPassword) {
+userSchema.methods.verifyPassword = async function (plainPassword) {
+  if (!this.passwordHash) return false; // Google-only account: no password set
   return bcrypt.compare(plainPassword, this.passwordHash);
 };
 

@@ -42,3 +42,13 @@ export async function resetPasswordRequest(token, newPassword) {
   const { data } = await api.post("/auth/reset-password", { token, newPassword });
   return data;
 }
+
+export async function getGoogleClientId() {
+  const { data } = await api.get("/auth/google/client-id");
+  return data.clientId;
+}
+
+export async function googleLoginRequest(credential, remember) {
+  const { data } = await api.post("/auth/google", { credential, remember });
+  return data;
+}

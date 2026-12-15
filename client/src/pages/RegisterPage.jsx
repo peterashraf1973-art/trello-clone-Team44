@@ -1,7 +1,10 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import AuthLayout, { DevLink } from "./AuthLayout";
+import PasswordInput from "./PasswordInput";
+import GoogleSignInButton from "./GoogleSignInButton";
+import { passwordStrength, STRENGTH_TEXT } from "./passwordStrength";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -15,7 +18,8 @@ function validate({ name, email, password, confirm }) {
 }
 
 export default function RegisterPage() {
-  const { register } = useAuth();
+  const { register, loginWithGoogle } = useAuth();
+  const navigate = useNavigate();
   const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "" });
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState("");
@@ -65,10 +69,23 @@ export default function RegisterPage() {
     );
   }
 
-  const field = (name, label, type, autoComplete, hint) => (
+  const handleGoogle = async (credential) => {
+    setServerError("");
+    try {
+      await loginWithGoogle(credential, true);
+      navigate("/workspaces", { replace: true }); // Google accounts are already verified
+    } catch (err) {
+      setServerError(err.response?.data?.message || "Can't reach the server. Try again.");
+    }
+  };
+
+  const field = (name, label, type, autoComplete, hint) => {
+    const InputTag = type === "password" ? PasswordInput : "input";
+    const strength = name === "password" ? passwordStrength(form.password) : null;
+    return (
     <label className="auth-field">
       <span>{label}</span>
-      <input
+      <InputTag
         type={type}
         name={name}
         autoComplete={autoComplete}
@@ -77,11 +94,22 @@ export default function RegisterPage() {
         aria-invalid={Boolean(errors[name])}
         aria-describedby={`${name}-msg`}
       />
-      <small id={`${name}-msg`} className={errors[name] ? "auth-field-error" : "auth-hint"}>
-        {errors[name] || hint || ""}
+      <small
+        id={`${name}-msg`}
+        className={
+          errors[name]
+            ? "auth-field-error"
+            : strength
+              ? `auth-hint auth-strength auth-strength-${strength}`
+              : "auth-hint"
+        }
+        aria-live={name === "password" ? "polite" : undefined}
+      >
+        {errors[name] || (strength ? STRENGTH_TEXT[strength] : hint || "")}
       </small>
     </label>
-  );
+    );
+  };
 
   return (
     <AuthLayout heading="Create your account" subheading="You'll confirm your email before your first workspace.">
@@ -96,6 +124,8 @@ export default function RegisterPage() {
           {submitting ? "Creating account…" : "Create account"}
         </button>
       </form>
+
+      <GoogleSignInButton onCredential={handleGoogle} text="signup_with" />
 
       <p className="auth-switch">
         Already have an account? <Link to="/login">Log in</Link>

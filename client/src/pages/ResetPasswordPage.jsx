@@ -3,6 +3,8 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { resetPasswordRequest } from "../api/auth";
 import { useAuth } from "../context/AuthContext";
 import AuthLayout from "./AuthLayout";
+import PasswordInput from "./PasswordInput";
+import { passwordStrength, STRENGTH_TEXT } from "./passwordStrength";
 
 export default function ResetPasswordPage() {
   const [params] = useSearchParams();
@@ -14,6 +16,7 @@ export default function ResetPasswordPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const update = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+  const strength = passwordStrength(form.password);
 
   if (!token) {
     return (
@@ -56,21 +59,24 @@ export default function ResetPasswordPage() {
 
         <label className="auth-field">
           <span>New password</span>
-          <input
-            type="password"
+          <PasswordInput
             name="password"
             autoComplete="new-password"
             value={form.password}
             onChange={update}
             required
           />
-          <small className="auth-hint">At least 8 characters.</small>
+          <small
+            className={strength ? `auth-hint auth-strength auth-strength-${strength}` : "auth-hint"}
+            aria-live="polite"
+          >
+            {strength ? STRENGTH_TEXT[strength] : "At least 8 characters."}
+          </small>
         </label>
 
         <label className="auth-field">
           <span>Confirm new password</span>
-          <input
-            type="password"
+          <PasswordInput
             name="confirm"
             autoComplete="new-password"
             value={form.confirm}

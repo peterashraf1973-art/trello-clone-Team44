@@ -2,22 +2,25 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import {
   changeAccountPassword,
   getCurrentUser,
+  googleLoginRequest,
   loginRequest,
   registerRequest,
   updateProfileAndVisibility,
 } from "../api/auth";
+import { clearToken, getToken, saveToken } from "../api/authToken";
 
-const TOKEN_KEY = "auth_token";
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   // Only "loading" if there is a saved token to check on first render.
-  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(TOKEN_KEY)));
+  const [loading, setLoading] = useState(() => Boolean(getToken()));
 
-  const setSessionToken = useCallback((token) => {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+  // remember: true → stays after the browser closes; false → this browser session only;
+  // undefined → keep the current choice (used after a password change refreshes the token).
+  const setSessionToken = useCallback((token, remember) => {
+    if (token) saveToken(token, remember);
+    else clearToken();
   }, []);
 
   const logout = useCallback(() => {
@@ -33,7 +36,7 @@ export function AuthProvider({ children }) {
 
   // Restore the session from a saved token.
   useEffect(() => {
-    if (!localStorage.getItem(TOKEN_KEY)) return;
+    if (!getToken()) return;
     getCurrentUser()
       .then((current) => setUser(current))
       .catch(() => logout())
@@ -47,9 +50,16 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener("auth:unauthorized", onUnauthorized);
   }, []);
 
-  const login = async (email, password) => {
-    const data = await loginRequest({ email, password });
-    setSessionToken(data.token);
+  const login = async (email, password, remember = true) => {
+    const data = await loginRequest({ email, password, remember });
+    setSessionToken(data.token, remember);
+    setUser(data.user);
+    return data.user;
+  };
+
+  const loginWithGoogle = async (credential, remember = true) => {
+    const data = await googleLoginRequest(credential, remember);
+    setSessionToken(data.token, remember);
     setUser(data.user);
     return data.user;
   };
@@ -57,7 +67,7 @@ export function AuthProvider({ children }) {
   // Returns the whole response so the page can read devToken in development.
   const register = async (name, email, password) => {
     const data = await registerRequest({ name, email, password });
-    setSessionToken(data.token);
+    setSessionToken(data.token, true);
     setUser(data.user);
     return data;
   };
@@ -83,6 +93,7 @@ export function AuthProvider({ children }) {
         loading,
         isAuthenticated: Boolean(user),
         login,
+        loginWithGoogle,
         register,
         logout,
         refreshUser,

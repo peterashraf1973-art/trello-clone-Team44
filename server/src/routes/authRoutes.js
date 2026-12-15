@@ -10,6 +10,9 @@ import {
   VERIFICATION_TOKEN_TTL_MS,
 } from "../utils/password.js";
 import { isMailConfigured, sendPasswordResetEmail, sendVerificationEmail } from "../utils/mailer.js";
+import { OAuth2Client } from "google-auth-library";
+
+const googleClient = new OAuth2Client();
 
 const router = express.Router();
 const ALLOWED_VISIBILITY = new Set(["anyone", "workspace", "private"]);
@@ -17,12 +20,20 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const IS_PROD = process.env.NODE_ENV === "production";
 const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
 
-function signToken(user, tokenVersion) {
+// "Keep me signed in" → 30-day token; otherwise 1 day (the client also drops it when the browser closes).
+// `rm` is stored in the token so a refreshed token (e.g. after a password change) keeps the same choice.
+function signToken(user, tokenVersion, remember = true) {
   return jwt.sign(
-    { sub: user._id.toString(), tv: tokenVersion },
+    { sub: user._id.toString(), tv: tokenVersion, rm: Boolean(remember) },
     process.env.JWT_SECRET,
-    { expiresIn: "7d" }
+    { expiresIn: remember ? "30d" : "1d" }
   );
+}
+
+function rememberFromRequest(req) {
+  const raw = (req.headers.authorization || "").slice(7).trim();
+  const payload = raw ? jwt.decode(raw) : null;
+  return payload?.rm ?? true;
 }
 
 // Emails the link when SMTP is set up in .env. Without SMTP (or if sending fails) in
@@ -104,10 +115,73 @@ router.post("/login", async (req, res, next) => {
     }
 
     const tv = user.tokenVersion ?? 0;
-    const token = signToken(user, tv);
+    const token = signToken(user, tv, req.body?.remember !== false);
 
     return res.status(200).json({
       token,
+      user: user.toSafeUser(),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// The Google client ID is public (it's in every Google button); the client asks for it here
+// so it's only configured once, in server/.env. Empty → the client hides the Google button.
+router.get("/google/client-id", (_req, res) => {
+  return res.status(200).json({ clientId: process.env.GOOGLE_CLIENT_ID || "" });
+});
+
+// Sign in with Google: the browser sends the ID token Google gave it; we check it with Google,
+// then log in the matching account, link Google to an existing account with that email,
+// or create a new (already verified) account.
+router.post("/google", async (req, res, next) => {
+  try {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      return res.status(503).json({ message: "Google sign-in isn't set up on this server" });
+    }
+    const credential = typeof req.body?.credential === "string" ? req.body.credential : "";
+    if (!credential) {
+      return res.status(400).json({ message: "Missing Google credential" });
+    }
+
+    let payload;
+    try {
+      const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: clientId });
+      payload = ticket.getPayload();
+    } catch {
+      return res.status(401).json({ message: "Google sign-in failed. Please try again." });
+    }
+    if (!payload?.email || !payload.email_verified) {
+      return res.status(401).json({ message: "Your Google account's email isn't verified" });
+    }
+
+    const email = payload.email.toLowerCase();
+    let user = await User.findOne({ googleId: payload.sub });
+    if (!user) {
+      user = await User.findOne({ email }).select("+googleId");
+      if (user) {
+        // Same email as an existing account: Google has proved they own it, so link the two.
+        user.googleId = payload.sub;
+        user.isVerified = true;
+        user.verificationTokenHash = undefined;
+        user.verificationTokenExpires = undefined;
+        await user.save();
+      } else {
+        const name = (payload.name || email.split("@")[0]).trim().slice(0, 80).padEnd(2, ".");
+        user = await User.create({
+          name,
+          email,
+          googleId: payload.sub,
+          isVerified: true,
+          profile: { avatarUrl: (payload.picture || "").slice(0, 500) },
+        });
+      }
+    }
+
+    return res.status(200).json({
+      token: signToken(user, user.tokenVersion ?? 0, req.body?.remember !== false),
       user: user.toSafeUser(),
     });
   } catch (err) {
@@ -343,7 +417,7 @@ router.patch("/change-password", requireAuth, async (req, res, next) => {
     userWithHash.tokenVersion = (userWithHash.tokenVersion ?? 0) + 1;
     await userWithHash.save();
 
-    const freshToken = signToken(userWithHash, userWithHash.tokenVersion);
+    const freshToken = signToken(userWithHash, userWithHash.tokenVersion, rememberFromRequest(req));
 
     return res.status(200).json({
       message: "Password updated. Other sessions have been signed out.",
