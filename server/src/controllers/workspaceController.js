@@ -101,14 +101,25 @@ export async function getWorkspace(req, res) {
     .sort({ position: 1 })
     .select("title position");
 
-  await workspace.populate("members.user", "name profile.publicName visibility");
+  await workspace.populate(
+    "members.user",
+    "name profile.publicName profile.avatarUrl profile.headerColor visibility"
+  );
   const members = workspace.members
     .filter((m) => m.user)
-    .map((m) => ({
-      id: m.user._id,
-      name: memberDisplayName(m.user, req.user._id, true),
-      role: roleOf(workspace, m.user._id),
-    }));
+    .map((m) => {
+      const isSelf = req.user._id && m.user._id?.equals?.(req.user._id);
+      const vis = m.user.visibility || {};
+      const showAvatar = canView(vis.avatar || "anyone", { isSelf, inWorkspace: true });
+
+      return {
+        id: m.user._id,
+        name: memberDisplayName(m.user, req.user._id, true),
+        avatarUrl: showAvatar ? m.user.profile?.avatarUrl || "" : "",
+        headerColor: showAvatar ? m.user.profile?.headerColor || "#0c66e4" : "#0c66e4",
+        role: roleOf(workspace, m.user._id),
+      };
+    });
 
   res.json({ id: workspace._id, name: workspace.name, role, view, members, boards });
 }

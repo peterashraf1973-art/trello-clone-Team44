@@ -10,6 +10,11 @@ export async function getCurrentUser() {
   return data.user;
 }
 
+export async function getUserProfile(userId) {
+  const { data } = await api.get(`/auth/users/${userId}`);
+  return data.user;
+}
+
 export async function updateProfileAndVisibility(payload) {
   const { data } = await api.patch("/auth/profile", payload);
   return data;
@@ -19,10 +24,12 @@ export async function changeAccountPassword(payload) {
   const { data } = await api.patch("/auth/change-password", payload);
   return data;
 }
+
 export async function registerRequest(details) {
   const { data } = await api.post("/auth/register", details);
   return data;
 }
+
 export async function verifyEmailRequest(token) {
   const { data } = await api.post("/auth/verify-email", { token });
   return data;

@@ -1,6 +1,8 @@
 import express from "express";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import { User } from "../models/user.js";
+import Workspace from "../models/Workspace.js";
 import { requireAuth } from "../middleware/auth.js";
 import {
   validatePassword,
@@ -20,8 +22,6 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const IS_PROD = process.env.NODE_ENV === "production";
 const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
 
-// "Keep me signed in" → 30-day token; otherwise 1 day (the client also drops it when the browser closes).
-// `rm` is stored in the token so a refreshed token (e.g. after a password change) keeps the same choice.
 function signToken(user, tokenVersion, remember = true) {
   return jwt.sign(
     { sub: user._id.toString(), tv: tokenVersion, rm: Boolean(remember) },
@@ -36,9 +36,6 @@ function rememberFromRequest(req) {
   return payload?.rm ?? true;
 }
 
-// Emails the link when SMTP is set up in .env. Without SMTP (or if sending fails) in
-// development, it logs the link and returns the raw token so the client can show a dev link.
-// A failed email never fails the request: the user can ask for a new link.
 async function deliverLink(kind, user, path, token) {
   const link = `${CLIENT_URL}${path}?token=${token}`;
   const sendEmail = kind === "reset" ? sendPasswordResetEmail : sendVerificationEmail;
@@ -126,15 +123,10 @@ router.post("/login", async (req, res, next) => {
   }
 });
 
-// The Google client ID is public (it's in every Google button); the client asks for it here
-// so it's only configured once, in server/.env. Empty → the client hides the Google button.
 router.get("/google/client-id", (_req, res) => {
   return res.status(200).json({ clientId: process.env.GOOGLE_CLIENT_ID || "" });
 });
 
-// Sign in with Google: the browser sends the ID token Google gave it; we check it with Google,
-// then log in the matching account, link Google to an existing account with that email,
-// or create a new (already verified) account.
 router.post("/google", async (req, res, next) => {
   try {
     const clientId = process.env.GOOGLE_CLIENT_ID;
@@ -162,7 +154,6 @@ router.post("/google", async (req, res, next) => {
     if (!user) {
       user = await User.findOne({ email }).select("+googleId");
       if (user) {
-        // Same email as an existing account: Google has proved they own it, so link the two.
         user.googleId = payload.sub;
         user.isVerified = true;
         user.verificationTokenHash = undefined;
@@ -191,6 +182,68 @@ router.post("/google", async (req, res, next) => {
 
 router.get("/me", requireAuth, (req, res) => {
   return res.status(200).json({ user: req.user.toSafeUser() });
+});
+
+router.get("/users/:id", requireAuth, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ message: "Invalid user ID" });
+    }
+
+    const targetUser = await User.findById(id);
+    if (!targetUser) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const viewerId = req.user._id;
+    const isSelf = targetUser._id.equals(viewerId);
+    const sharedWorkspaces = isSelf
+      ? []
+      : await Workspace.find({
+          "members.user": { $all: [viewerId, targetUser._id] },
+        })
+          .select("name")
+          .lean();
+
+    const inWorkspace = isSelf || sharedWorkspaces.length > 0;
+    const vis = targetUser.visibility || {};
+    const profile = targetUser.profile || {};
+
+    const canViewField = (level) => {
+      if (isSelf) return true;
+      if (level === "anyone") return true;
+      if (level === "workspace") return inWorkspace;
+      return false;
+    };
+
+    const showFullName = canViewField(vis.fullName || "anyone");
+    const showPublicName = canViewField(vis.publicName || "anyone");
+    const showBio = canViewField(vis.bio || "workspace");
+    const showAvatar = canViewField(vis.avatar || "anyone");
+
+    const displayName = showFullName
+      ? targetUser.name
+      : showPublicName
+        ? profile.publicName || targetUser.name
+        : "Member";
+
+    return res.status(200).json({
+      user: {
+        id: targetUser._id.toString(),
+        isSelf,
+        displayName,
+        fullName: showFullName ? targetUser.name : null,
+        publicName: showPublicName ? profile.publicName || targetUser.name : null,
+        bio: showBio ? profile.bio || "" : null,
+        avatarUrl: showAvatar ? profile.avatarUrl || "" : "",
+        headerColor: showAvatar ? profile.headerColor || "#0c66e4" : "#0c66e4",
+        sharedWorkspaces: sharedWorkspaces.map((w) => ({ id: w._id.toString(), name: w.name })),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 router.post("/verify-email", async (req, res, next) => {
@@ -252,7 +305,6 @@ router.post("/forgot-password", async (req, res, next) => {
       return res.status(400).json({ message: "Enter a valid email address" });
     }
 
-    // Same answer whether or not the account exists, so emails can't be probed.
     const genericResponse = {
       message: "If an account exists for that email, a reset link has been sent.",
     };
@@ -267,7 +319,6 @@ router.post("/forgot-password", async (req, res, next) => {
     user.resetTokenExpires = reset.expires;
     await user.save();
 
-    // Only pass on the dev token: emailSent would reveal that the account exists.
     const { devToken } = await deliverLink("reset", user, "/reset-password", reset.token);
     return res.status(200).json({ ...genericResponse, ...(devToken ? { devToken } : {}) });
   } catch (err) {
@@ -298,7 +349,7 @@ router.post("/reset-password", async (req, res, next) => {
 
     user.passwordHash = await User.hashPassword(newPassword);
     user.passwordChangedAt = new Date();
-    user.tokenVersion = (user.tokenVersion ?? 0) + 1; // sign out every existing session
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     user.resetTokenHash = undefined;
     user.resetTokenExpires = undefined;
     await user.save();

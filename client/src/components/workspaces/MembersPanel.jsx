@@ -1,10 +1,40 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useChat } from "../../context/chatState";
 import { decideInvite, removeMember, requestInvite, setMemberRole } from "../../api/workspaces";
 
 const ROLE_NAMES = { owner: "Owner", admin: "Admin", member: "Member" };
 const LINK = "text-sm font-semibold text-[#0c66e4] cursor-pointer disabled:opacity-50";
+
+function getInitials(name = "") {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function MemberAvatar({ name, avatarUrl, headerColor }) {
+  if (avatarUrl) {
+    return (
+      <img
+        src={avatarUrl}
+        alt={name}
+        className="h-8 w-8 shrink-0 rounded-full object-cover border border-slate-200"
+      />
+    );
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      style={{ backgroundColor: headerColor || "#0c66e4" }}
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+    >
+      {getInitials(name)}
+    </span>
+  );
+}
 
 export default function MembersPanel({ workspace, invites, onChange }) {
   const { user } = useAuth();
@@ -90,30 +120,48 @@ export default function MembersPanel({ workspace, invites, onChange }) {
       )}
 
       <div>
-        <h2 className="font-bold">Members</h2>
+        <h2 className="font-bold mb-1">Members</h2>
         <ul className="divide-y divide-slate-200">
-          {workspace.members.map((m) => (
-            <li key={m.id} className="flex flex-wrap items-center gap-3 py-2">
-              <span className="mr-auto">
-                {m.name} <span className="text-sm text-[#44546f]">{ROLE_NAMES[m.role]}</span>
-              </span>
-              {String(m.id) !== myId && (
-                <button type="button" className={LINK} onClick={() => openWith(m.id)}>
-                  Send message
-                </button>
-              )}
-              {isOwner && m.role !== "owner" && (
-                <button disabled={busy} className={LINK} onClick={() => run(() => setMemberRole(workspace.id, m.id, m.role === "admin" ? "member" : "admin"))}>
-                  {m.role === "admin" ? "Remove admin role" : "Make admin"}
-                </button>
-              )}
-              {isAdmin && String(m.id) !== myId && (m.role === "member" || (isOwner && m.role === "admin")) && (
-                <button disabled={busy} className={`${LINK} !text-[#b42318]`} onClick={() => remove(m)}>
-                  Remove
-                </button>
-              )}
-            </li>
-          ))}
+          {workspace.members.map((m) => {
+            const isMe = String(m.id) === myId;
+            const profileHref = isMe ? "/profile" : `/users/${m.id}`;
+
+            return (
+              <li key={m.id} className="flex flex-wrap items-center gap-3 py-2.5">
+                <Link
+                  to={profileHref}
+                  className="mr-auto flex items-center gap-3 group"
+                >
+                  <MemberAvatar
+                    name={m.name}
+                    avatarUrl={m.avatarUrl}
+                    headerColor={m.headerColor}
+                  />
+                  <span>
+                    <span className="font-medium text-[#172b4d] group-hover:text-[#0c66e4] group-hover:underline">
+                      {m.name}
+                    </span>{" "}
+                    <span className="text-sm text-[#44546f]">{ROLE_NAMES[m.role]}</span>
+                  </span>
+                </Link>
+                {!isMe && (
+                  <button type="button" className={LINK} onClick={() => openWith(m.id)}>
+                    Send message
+                  </button>
+                )}
+                {isOwner && m.role !== "owner" && (
+                  <button disabled={busy} className={LINK} onClick={() => run(() => setMemberRole(workspace.id, m.id, m.role === "admin" ? "member" : "admin"))}>
+                    {m.role === "admin" ? "Remove admin role" : "Make admin"}
+                  </button>
+                )}
+                {isAdmin && !isMe && (m.role === "member" || (isOwner && m.role === "admin")) && (
+                  <button disabled={busy} className={`${LINK} !text-[#b42318]`} onClick={() => remove(m)}>
+                    Remove
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </div>
     </section>
