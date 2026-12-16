@@ -2,20 +2,24 @@ import mongoose from "mongoose";
 import Card from "../models/Card.js";
 import Board from "../models/Board.js";
 import Workspace from "../models/Workspace.js";
+import { notify } from "../utils/notify.js";
+import {
+  ASSIGNEE_FIELDS, READY_LABEL, canOpenCard, cardForViewer,
+} from "../utils/cardView.js";
 
 const isId = (v) => mongoose.isObjectIdOrHexString(v);
 const notFound = (res, what = "Card") =>
   res.status(404).json({ message: `${what} not found` });
 const forbidden = (res) =>
   res.status(403).json({ message: "Only admins and the owner can do this" });
+const notAssigned = (res) =>
+  res.status(403).json({ message: "This card is not assigned to you" });
 
-// Returns the workspace only if the user is a member, otherwise null.
 async function memberWorkspace(userId, workspaceId) {
   const ws = await Workspace.findById(workspaceId);
   return ws && ws.isMember(userId) ? ws : null;
 }
 
-// Loads a card + its workspace for the current user, or answers 404 itself.
 async function loadCard(req, res) {
   if (!isId(req.params.id)) return notFound(res), null;
   const card = await Card.findById(req.params.id);
@@ -25,7 +29,15 @@ async function loadCard(req, res) {
   return { card, ws };
 }
 
-// Returns an error message, or null if the date is fine (DUE-1).
+// Fills in the people on a card and shapes it for this viewer.
+async function show(card, ws, user) {
+  await card.populate([
+    { path: "assignees", select: ASSIGNEE_FIELDS },
+    { path: "creator", select: ASSIGNEE_FIELDS },
+  ]);
+  return cardForViewer(card, ws, user._id);
+}
+
 function checkDueDate(v) {
   if (v === null) return null;
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(new Date(v))) {
@@ -40,10 +52,18 @@ export const getCards = async (req, res, next) => {
     if (!isId(boardId)) return notFound(res, "Board");
     const board = await Board.findById(boardId);
     if (!board) return notFound(res, "Board");
-    if (!(await memberWorkspace(req.user._id, board.workspace))) {
-      return notFound(res, "Board");
-    }
-    res.json(await Card.find({ board: board._id }).sort("position"));
+    const ws = await memberWorkspace(req.user._id, board.workspace);
+    if (!ws) return notFound(res, "Board");
+
+    const filter = { board: board._id };
+    // The member's saved view setting: "Only my cards" hides every other card.
+    const mine = !ws.isAdmin(req.user._id) && ws.findMember(req.user._id).view === "assigned";
+    if (mine) filter.assignees = req.user._id;
+
+    const cards = await Card.find(filter)
+      .sort("position")
+      .populate("assignees", ASSIGNEE_FIELDS);
+    res.json(cards.map((c) => cardForViewer(c, ws, req.user._id)));
   } catch (err) {
     next(err);
   }
@@ -72,7 +92,7 @@ export const createCard = async (req, res, next) => {
       creator: req.user._id,
       position,
     });
-    res.status(201).json(card);
+    res.status(201).json(await show(card, ws, req.user));
   } catch (err) {
     next(err);
   }
@@ -105,10 +125,9 @@ export const updateCard = async (req, res, next) => {
       if (msg) return res.status(400).json({ message: msg });
       card.dueDate = dueDate;
     }
-    // labels and assignees are added later, with their own checks (phase 5 and 6)
 
     await card.save();
-    res.json(card);
+    res.json(await show(card, ws, req.user));
   } catch (err) {
     next(err);
   }
@@ -120,7 +139,7 @@ export const deleteCard = async (req, res, next) => {
     if (!found) return;
     if (!found.ws.isAdmin(req.user._id)) return forbidden(res);
     await found.card.deleteOne();
-    // TODO when the Comment model exists: delete this card's comments here (CRD-5)
+    // TODO when the Comment model exists: delete this card's comments here
     res.json({ message: "Card deleted" });
   } catch (err) {
     next(err);
@@ -140,7 +159,6 @@ export const moveCard = async (req, res, next) => {
     }
     if (!isId(targetId)) return notFound(res, "Board");
     const target = await Board.findById(targetId);
-    // the target must be in the SAME workspace (CRD-3, API-3)
     if (!target || !target.workspace.equals(card.workspace)) {
       return notFound(res, "Board");
     }
@@ -148,7 +166,71 @@ export const moveCard = async (req, res, next) => {
     card.board = target._id;
     card.position = position;
     await card.save();
-    res.json(card);
+    res.json(await show(card, ws, req.user));
+  } catch (err) {
+    next(err);
+  }
+};
+
+// One card with everything on it. A member is refused for cards that are not theirs.
+export const getCard = async (req, res, next) => {
+  try {
+    const found = await loadCard(req, res);
+    if (!found) return;
+    if (!canOpenCard(found.ws, found.card, req.user._id)) return notAssigned(res);
+    res.json(await show(found.card, found.ws, req.user));
+  } catch (err) {
+    next(err);
+  }
+};
+
+// "Mark as done": adds the label "Ready for review" once and records who and when.
+export const markDone = async (req, res, next) => {
+  try {
+    const found = await loadCard(req, res);
+    if (!found) return;
+    const { card, ws } = found;
+    if (!canOpenCard(ws, card, req.user._id)) return notAssigned(res);
+
+    if (!card.readyForReview?.by) {
+      card.readyForReview = { by: req.user._id, at: new Date() };
+      if (!card.labels.some((l) => l.builtin || l.name === READY_LABEL.name)) {
+        card.labels.push({ ...READY_LABEL });
+      }
+      await card.save();
+
+      // Every admin and the owner get a notice.
+      const who = req.user.profile?.publicName || req.user.name;
+      await notify([ws.owner, ...ws.admins], {
+        type: "card_done",
+        text: `${who} marked "${card.title}" as done in ${ws.name}`,
+        workspace: ws._id,
+      });
+    }
+    res.json(await show(card, ws, req.user));
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Undo: the person who marked it, or an admin.
+export const undoDone = async (req, res, next) => {
+  try {
+    const found = await loadCard(req, res);
+    if (!found) return;
+    const { card, ws } = found;
+    if (!canOpenCard(ws, card, req.user._id)) return notAssigned(res);
+
+    const marker = card.readyForReview?.by;
+    if (marker) {
+      if (!ws.isAdmin(req.user._id) && !marker.equals(req.user._id)) {
+        return res.status(403).json({ message: "Only the person who marked it or an admin can undo this" });
+      }
+      card.readyForReview = undefined;
+      card.labels = card.labels.filter((l) => !(l.builtin || l.name === READY_LABEL.name));
+      await card.save();
+    }
+    res.json(await show(card, ws, req.user));
   } catch (err) {
     next(err);
   }

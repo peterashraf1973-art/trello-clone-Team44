@@ -3,8 +3,7 @@ import Card from "./Card";
 import AddCardForm from "./AddCardForm";
 import CardModal from "../card/CardModal";
 import BoardHeader from "./BoardHeader";
-import { getCards, createCard, updateCard, deleteCard } from "../../api/cards";
-
+import { getCards, createCard, updateCard, deleteCard, markDone, undoDone } from "../../api/cards";
 export default function Board({ board, isAdmin, onRename, onDelete }) {
   const [cards, setCards] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -33,6 +32,11 @@ export default function Board({ board, isAdmin, onRename, onDelete }) {
 
   const handleUpdate = async (id, data) => {
     const updated = await updateCard(id, data);
+    setCards((prev) => prev.map((c) => (c._id === id ? updated : c)));
+  };
+
+  const handleDone = async (id, undo) => {
+    const updated = await (undo ? undoDone(id) : markDone(id));
     setCards((prev) => prev.map((c) => (c._id === id ? updated : c)));
   };
 
@@ -68,7 +72,9 @@ export default function Board({ board, isAdmin, onRename, onDelete }) {
           card={openCard}
           boardTitle={board.title}
           onClose={() => setOpenId(null)}
+          isAdmin={isAdmin}
           onUpdate={handleUpdate}
+          onDone={handleDone}
           onDelete={handleDelete}
         />
       )}

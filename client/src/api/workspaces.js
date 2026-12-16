@@ -21,3 +21,7 @@ export async function summarizeWorkspace(workspaceId) {
   const { data } = await api.post(`/workspaces/${workspaceId}/summarize`);
   return data;
 }
+export const listAssignableCards = (id) =>
+  api.get(`/workspaces/${id}/assignable-cards`).then((r) => r.data);
+export const setMemberCards = (id, userId, cardIds) =>
+  api.put(`/workspaces/${id}/members/${userId}/cards`, { cardIds }).then((r) => r.data);

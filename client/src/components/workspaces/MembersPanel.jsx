@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useChat } from "../../context/chatState";
 import { decideInvite, removeMember, requestInvite, setMemberRole } from "../../api/workspaces";
+import AssignCards from "./AssignCards";
 
 const ROLE_NAMES = { owner: "Owner", admin: "Admin", member: "Member" };
 const LINK = "text-sm font-semibold text-[#0c66e4] cursor-pointer disabled:opacity-50";
@@ -36,14 +37,15 @@ function MemberAvatar({ name, avatarUrl, headerColor }) {
   );
 }
 
-export default function MembersPanel({ workspace, invites, onChange }) {
+export default function MembersPanel({ workspace, invites, onChange, onAssigned }) {
   const { user } = useAuth();
   const { openWith } = useChat();
   const [email, setEmail] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-
+  const [openCards, setOpenCards] = useState(null);
+  const [assigning, setAssigning] = useState(null);
   const isOwner = workspace.role === "owner";
   const isAdmin = workspace.role !== "member";
   const myId = String(user._id || user.id);
@@ -144,6 +146,20 @@ export default function MembersPanel({ workspace, invites, onChange }) {
                     <span className="text-sm text-[#44546f]">{ROLE_NAMES[m.role]}</span>
                   </span>
                 </Link>
+                <button
+                  type="button"
+                  aria-expanded={openCards === m.id}
+                  disabled={m.cardCount === 0}
+                  onClick={() => setOpenCards(openCards === m.id ? null : m.id)}
+                  className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold cursor-pointer disabled:cursor-default"
+                >
+                  {m.cardCount} {m.cardCount === 1 ? "card" : "cards"}
+                </button>
+                {isAdmin && (
+                  <button type="button" disabled={busy} className={LINK} onClick={() => setAssigning(assigning === m.id ? null : m.id)}>
+                    Assign cards
+                  </button>
+                )}
                 {!isMe && (
                   <button type="button" className={LINK} onClick={() => openWith(m.id)}>
                     Send message
@@ -158,6 +174,22 @@ export default function MembersPanel({ workspace, invites, onChange }) {
                   <button disabled={busy} className={`${LINK} !text-[#b42318]`} onClick={() => remove(m)}>
                     Remove
                   </button>
+                )}
+                {openCards === m.id && m.cardCount > 0 && (
+                  <ul className="w-full list-disc pl-14 text-sm text-[#44546f]">
+                    {m.cards.map((c) => <li key={c.id}>{c.title}</li>)}
+                  </ul>
+                )}
+                {assigning === m.id && (
+                  <AssignCards
+                    workspaceId={workspace.id}
+                    member={m}
+                    onCancel={() => setAssigning(null)}
+                    onSaved={async () => {
+                      setAssigning(null);
+                      await onAssigned();
+                    }}
+                  />
                 )}
               </li>
             );

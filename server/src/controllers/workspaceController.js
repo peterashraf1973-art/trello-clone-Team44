@@ -105,9 +105,17 @@ export async function getWorkspace(req, res) {
     "members.user",
     "name profile.publicName profile.avatarUrl profile.headerColor visibility"
   );
+  const heldCards = await Card.find({ workspace: workspace._id, "assignees.0": { $exists: true } })
+  .sort({ position: 1 })
+  .select("title assignees");
+  const cardsOf = (userId) =>
+  heldCards
+    .filter((c) => c.assignees.some((a) => a.equals(userId)))
+    .map((c) => ({ id: c._id, title: c.title }));
   const members = workspace.members
     .filter((m) => m.user)
     .map((m) => {
+      const held = cardsOf(m.user._id);
       const isSelf = req.user._id && m.user._id?.equals?.(req.user._id);
       const vis = m.user.visibility || {};
       const showAvatar = canView(vis.avatar || "anyone", { isSelf, inWorkspace: true });
@@ -118,6 +126,8 @@ export async function getWorkspace(req, res) {
         avatarUrl: showAvatar ? m.user.profile?.avatarUrl || "" : "",
         headerColor: showAvatar ? m.user.profile?.headerColor || "#0c66e4" : "#0c66e4",
         role: roleOf(workspace, m.user._id),
+        cardCount: held.length,
+        cards: held,
       };
     });
 

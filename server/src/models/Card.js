@@ -11,8 +11,13 @@ const cardSchema = new mongoose.Schema(
     creator: { ...ref("User"), required: true },
     position: { type: Number, required: true },
     assignees: [ref("User")],
-    labels: [{ name: String, color: String }],
-    dueDate: { type: Date, default: null },
+    labels: [{ name: String, color: String, builtin: Boolean }],
+    dueDate: {   
+      readyForReview: {
+        by: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: undefined },
+        at: { type: Date, default: undefined },
+      }, 
+    },
   },
   { timestamps: true }
 );

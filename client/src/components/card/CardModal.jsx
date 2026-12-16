@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
-import { X, AlignLeft, Clock, Trash2 } from "lucide-react";
+import { X, AlignLeft, Clock, Trash2, CheckCircle2, Users } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 import { toDateString, isOverdue } from "../../utils/dueDate";
 
 // The popup that opens when you click a card (rule CRD-2).
 // Labels, assignees and comments are added here later by their own components.
-export default function CardModal({ card, boardTitle, onClose, onUpdate, onDelete }) {
-  const [title, setTitle] = useState(card.title);
-  const [editingDesc, setEditingDesc] = useState(false);
-  const [desc, setDesc] = useState(card.description || "");
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [error, setError] = useState("");
+export default function CardModal({ card, boardTitle, isAdmin, onClose, onUpdate, onDone, onDelete }) {
+  const { user } = useAuth();
+  const myId = String(user?._id || user?.id);
+  // Regular members only read the card, apart from "Mark as done".
+  const readOnly = !isAdmin;
+  const doneBy = card.readyForReview?.by ? String(card.readyForReview.by._id || card.readyForReview.by) : null;
+  const canUndo = isAdmin || doneBy === myId;
+  const assignees = card.assignees || [];
 
   useEffect(() => {
     const onKey = (e) => {
@@ -118,6 +121,47 @@ export default function CardModal({ card, boardTitle, onClose, onUpdate, onDelet
           </div>
         </div>
 
+        {/* Assigned people */}
+        <div className="px-2 mb-5">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-1">
+            <Users size={16} /> Assigned to
+          </h3>
+          {assignees.length === 0 ? (
+            <p className="text-sm text-gray-500">Nobody yet.</p>
+          ) : (
+            <ul className="flex flex-wrap gap-2">
+              {assignees.map((a) => (
+                <li key={a._id} className="rounded-full bg-white px-3 py-1 text-sm shadow-sm">
+                  {a.name}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* Mark as done */}
+        <div className="px-2 mb-5">
+          {card.readyForReview ? (
+            <div className="flex items-center gap-3 text-sm">
+              <span className="flex items-center gap-1 text-[#1f845a] font-semibold">
+                <CheckCircle2 size={16} /> Marked as done, ready for review
+              </span>
+              {canUndo && (
+                <button onClick={() => run(() => onDone(card._id, true))} className="text-gray-600 hover:underline">
+                  Undo
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              onClick={() => run(() => onDone(card._id, false))}
+              className="flex items-center gap-2 rounded bg-[#1f845a] px-3 py-1.5 text-sm font-semibold text-white"
+            >
+              <CheckCircle2 size={16} /> Mark as done
+            </button>
+          )}
+        </div>
+        
         {/* Description */}
         <div className="px-2 mb-5">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-1">

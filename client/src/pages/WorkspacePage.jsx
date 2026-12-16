@@ -23,6 +23,7 @@ function WorkspaceContent({ id }) {
   const [renaming, setRenaming] = useState(false);
   const [invites, setInvites] = useState([]);
   const [showMembers, setShowMembers] = useState(false);
+  const [cardsVersion, setCardsVersion] = useState(0);
 
   const apply = ([data, pending]) => {
     setWorkspace(data);
@@ -106,9 +107,19 @@ function WorkspaceContent({ id }) {
       </div>
       {viewError && <p role="alert" className="px-6 text-sm text-[#b42318]">{viewError}</p>}
 
-      {showMembers && <MembersPanel workspace={workspace} invites={invites} onChange={refresh} />}
-
-      <BoardsSlot boards={workspace.boards} role={workspace.role} view={workspace.view} />
+      {showMembers && (
+        <MembersPanel
+          workspace={workspace}
+          invites={invites}
+          onChange={refresh}
+          onAssigned={async () => {
+            await refresh();
+            setCardsVersion((v) => v + 1);
+          }}
+        />
+      )}
+      
+      <BoardsSlot boards={workspace.boards} role={workspace.role} view={workspace.view} version={cardsVersion} />    
     </main>
   );
 }

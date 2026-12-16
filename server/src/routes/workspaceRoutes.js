@@ -20,6 +20,8 @@ import {
   removeMember,
 } from "../controllers/memberController.js";
 
+import { listAssignable, setMemberCards } from "../controllers/assignmentController.js";
+
 const router = Router();
 router.use(requireAuth, requireVerified);
 
@@ -28,6 +30,8 @@ router.post("/", createWorkspace);
 router.get("/:workspaceId", loadWorkspace, getWorkspace);
 router.patch("/:workspaceId", loadWorkspace, requireAdmin, renameWorkspace);
 router.patch("/:workspaceId/view", loadWorkspace, setViewSetting);
+router.get("/:workspaceId/assignable-cards", loadWorkspace, requireAdmin, listAssignable);
+router.put("/:workspaceId/members/:userId/cards", loadWorkspace, requireAdmin, setMemberCards);
 router.post("/:workspaceId/summarize", loadWorkspace, summarizeWorkspace);
 
 router.post("/:workspaceId/invites", loadWorkspace, requestInvite);
