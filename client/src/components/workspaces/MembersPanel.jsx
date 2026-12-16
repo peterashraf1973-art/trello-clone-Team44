@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "../../context/AuthContext";
+import { useChat } from "../../context/chatState";
 import { decideInvite, removeMember, requestInvite, setMemberRole } from "../../api/workspaces";
 
 const ROLE_NAMES = { owner: "Owner", admin: "Admin", member: "Member" };
@@ -7,6 +8,7 @@ const LINK = "text-sm font-semibold text-[#0c66e4] cursor-pointer disabled:opaci
 
 export default function MembersPanel({ workspace, invites, onChange }) {
   const { user } = useAuth();
+  const { openWith } = useChat();
   const [email, setEmail] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -95,6 +97,11 @@ export default function MembersPanel({ workspace, invites, onChange }) {
               <span className="mr-auto">
                 {m.name} <span className="text-sm text-[#44546f]">{ROLE_NAMES[m.role]}</span>
               </span>
+              {String(m.id) !== myId && (
+                <button type="button" className={LINK} onClick={() => openWith(m.id)}>
+                  Send message
+                </button>
+              )}
               {isOwner && m.role !== "owner" && (
                 <button disabled={busy} className={LINK} onClick={() => run(() => setMemberRole(workspace.id, m.id, m.role === "admin" ? "member" : "admin"))}>
                   {m.role === "admin" ? "Remove admin role" : "Make admin"}

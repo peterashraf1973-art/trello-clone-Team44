@@ -1,7 +1,6 @@
 
 import { Router } from "express";
-import { requireAuth } from "../middleware/auth.js";
-import { requireVerified } from "../middleware/requireVerified.js";
+import { requireAuth, requireVerified } from "../middleware/auth.js";
 import { loadWorkspace, requireAdmin, requireOwner } from "../middleware/workspaceAccess.js";
 import {
   createWorkspace,
