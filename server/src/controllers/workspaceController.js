@@ -1,4 +1,3 @@
-
 import Board from "../models/Board.js";
 import Card from "../models/Card.js";
 import Workspace, { VIEW_SETTINGS } from "../models/Workspace.js";
@@ -14,7 +13,35 @@ function cleanName(value) {
   return name.length >= 1 && name.length <= 100 ? name : null;
 }
 
+function canView(level, { isSelf = false, inWorkspace = false } = {}) {
+  if (isSelf) return true;
+  if (level === "anyone") return true;
+  if (level === "workspace") return Boolean(inWorkspace);
+  return false;
+}
+
+function memberDisplayName(user, viewerId, inWorkspace = true) {
+  if (!user) return "Member";
+  const isSelf = viewerId && user._id?.equals?.(viewerId);
+  const vis = user.visibility || {};
+
+  if (canView(vis.fullName || "anyone", { isSelf, inWorkspace }) && user.name) {
+    return user.name;
+  }
+  if (canView(vis.publicName || "anyone", { isSelf, inWorkspace }) && user.profile?.publicName) {
+    return user.profile.publicName;
+  }
+  return "Member";
+}
+
 const NAME_ERROR = { message: "Workspace name must be 1 to 100 characters" };
+
+function buildThinkingConfig(model) {
+  if (model.startsWith("gemini-2.5")) {
+    return { thinkingBudget: 0 };
+  }
+  return { thinkingLevel: "low" };
+}
 
 async function callGeminiSummary(model, systemText, userText) {
   return fetch(
@@ -36,9 +63,10 @@ async function callGeminiSummary(model, systemText, userText) {
           },
         ],
         generationConfig: {
-          temperature: 0.3,
-          maxOutputTokens: 4096,
+          temperature: 0.2,
+          maxOutputTokens: 1500,
           responseMimeType: "application/json",
+          thinkingConfig: buildThinkingConfig(model),
         },
       }),
     }
@@ -73,12 +101,12 @@ export async function getWorkspace(req, res) {
     .sort({ position: 1 })
     .select("title position");
 
-  await workspace.populate("members.user", "name profile.publicName");
+  await workspace.populate("members.user", "name profile.publicName visibility");
   const members = workspace.members
     .filter((m) => m.user)
     .map((m) => ({
       id: m.user._id,
-      name: m.user.profile?.publicName || m.user.name,
+      name: memberDisplayName(m.user, req.user._id, true),
       role: roleOf(workspace, m.user._id),
     }));
 

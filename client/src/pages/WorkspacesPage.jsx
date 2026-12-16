@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import WorkspaceShell from "../components/workspaces/WorkspaceShell";
@@ -9,6 +8,40 @@ function Crown() {
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" fill="#f5c84c" role="img" aria-label="You manage this workspace">
       <path d="M3 7l5 4 4-7 4 7 5-4-2 12H5L3 7z" />
+    </svg>
+  );
+}
+
+function SparkleIcon({ className = "h-3.5 w-3.5" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2L14.3 8.7L21 11L14.3 13.3L12 20L9.7 13.3L3 11L9.7 8.7L12 2Z" />
+      <path d="M19 15L19.9 17.6L22.5 18.5L19.9 19.4L19 22L18.1 19.4L15.5 18.5L18.1 17.6L19 15Z" />
+    </svg>
+  );
+}
+
+function Spinner({ className = "h-3.5 w-3.5" }) {
+  return (
+    <svg
+      className={`animate-spin ${className}`}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle
+        className="opacity-25"
+        cx="12"
+        cy="12"
+        r="10"
+        stroke="currentColor"
+        strokeWidth="3"
+      />
+      <path
+        className="opacity-90"
+        fill="currentColor"
+        d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"
+      />
     </svg>
   );
 }
@@ -25,7 +58,7 @@ function WorkspaceList() {
   const [workspaces, setWorkspaces] = useState(null);
   const [error, setError] = useState("");
   const [activeSummary, setActiveSummary] = useState(null);
-  const [summarizingId, setSummarizingId] = useState(null);
+  const [summarizingWorkspace, setSummarizingWorkspace] = useState(null);
   const [summaryError, setSummaryError] = useState("");
 
   useEffect(() => {
@@ -44,7 +77,8 @@ function WorkspaceList() {
     e.stopPropagation();
 
     setSummaryError("");
-    setSummarizingId(workspace.id);
+    setActiveSummary(null);
+    setSummarizingWorkspace({ id: workspace.id, name: workspace.name });
     try {
       const data = await summarizeWorkspace(workspace.id);
       setActiveSummary({
@@ -55,7 +89,7 @@ function WorkspaceList() {
     } catch (err) {
       setSummaryError(err.response?.data?.message || `Couldn't summarize "${workspace.name}". Try again.`);
     } finally {
-      setSummarizingId(null);
+      setSummarizingWorkspace(null);
     }
   };
 
@@ -66,12 +100,32 @@ function WorkspaceList() {
       {error && <p role="alert" className="text-[#b42318]">{error}</p>}
       {summaryError && <p role="alert" className="text-[#b42318]">{summaryError}</p>}
 
-      {activeSummary && (
-        <section className="rounded-lg border border-blue-200 bg-white p-5 shadow-sm">
+      {summarizingWorkspace && (
+        <section
+          aria-live="polite"
+          className="rounded-lg border border-indigo-200 bg-white p-5 shadow-sm"
+        >
+          <div className="flex items-center gap-2.5 text-sm font-semibold text-indigo-600">
+            <Spinner className="h-4 w-4" />
+            <span>
+              AI is thinking and summarizing <span className="underline">{summarizingWorkspace.name}</span>...
+            </span>
+          </div>
+          <div className="mt-4 flex flex-col gap-2.5 animate-pulse">
+            <div className="h-4 w-32 rounded bg-yellow-100" />
+            <div className="h-10 w-full rounded bg-slate-100" />
+            <div className="h-10 w-5/6 rounded bg-slate-100" />
+          </div>
+        </section>
+      )}
+
+      {!summarizingWorkspace && activeSummary && (
+        <section className="rounded-lg border border-indigo-200 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-            <h2 className="text-sm font-bold text-[#0c66e4]">
-              Summary: {activeSummary.workspaceName}
-            </h2>
+            <div className="flex items-center gap-1.5 text-sm font-bold text-indigo-600">
+              <SparkleIcon className="h-4 w-4" />
+              <h2>Summary: {activeSummary.workspaceName}</h2>
+            </div>
             <button
               type="button"
               onClick={() => setActiveSummary(null)}
@@ -140,12 +194,12 @@ function WorkspaceList() {
       )}
       <ul className="grid gap-4 md:grid-cols-3">
         {workspaces?.map((w) => {
-          const isSummarizing = summarizingId === w.id;
+          const isThisSummarizing = summarizingWorkspace?.id === w.id;
           return (
-            <li key={w.id} className="relative">
+            <li key={w.id} className="group relative">
               <Link
                 to={`/workspaces/${w.id}`}
-                className="flex justify-between items-center gap-3 rounded-lg bg-white border border-slate-200 px-5 py-4 pr-28 font-bold shadow-sm hover:border-[#0c66e4]"
+                className="flex justify-between items-center gap-3 rounded-lg bg-white border border-slate-200 px-5 py-4 pr-36 font-bold shadow-sm transition-colors hover:border-indigo-400"
               >
                 <span className="break-all">{w.name}</span>
                 {w.role !== "member" && <Crown />}
@@ -153,10 +207,20 @@ function WorkspaceList() {
               <button
                 type="button"
                 onClick={(e) => handleSummarize(e, w)}
-                disabled={isSummarizing}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-[#0c66e4] hover:border-[#0c66e4] hover:bg-blue-50 disabled:opacity-60 cursor-pointer"
+                disabled={Boolean(summarizingWorkspace)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-indigo-500/25 transition-all hover:brightness-110 hover:shadow-md hover:shadow-indigo-500/35 active:scale-95 disabled:opacity-60 disabled:pointer-events-none cursor-pointer"
               >
-                {isSummarizing ? "..." : "Summarize"}
+                {isThisSummarizing ? (
+                  <>
+                    <Spinner />
+                    <span>Thinking...</span>
+                  </>
+                ) : (
+                  <>
+                    <SparkleIcon />
+                    <span>Summarize</span>
+                  </>
+                )}
               </button>
             </li>
           );
