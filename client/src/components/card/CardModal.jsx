@@ -8,11 +8,15 @@ import { toDateString, isOverdue } from "../../utils/dueDate";
 export default function CardModal({ card, boardTitle, isAdmin, onClose, onUpdate, onDone, onDelete }) {
   const { user } = useAuth();
   const myId = String(user?._id || user?.id);
-  // Regular members only read the card, apart from "Mark as done".
   const readOnly = !isAdmin;
   const doneBy = card.readyForReview?.by ? String(card.readyForReview.by._id || card.readyForReview.by) : null;
   const canUndo = isAdmin || doneBy === myId;
   const assignees = card.assignees || [];
+  const [title, setTitle] = useState(card.title);
+  const [editingDesc, setEditingDesc] = useState(false);
+  const [desc, setDesc] = useState(card.description || "");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     const onKey = (e) => {
@@ -23,7 +27,6 @@ export default function CardModal({ card, boardTitle, isAdmin, onClose, onUpdate
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  // Runs any server call and shows its error message inside the popup.
   const run = async (fn) => {
     try {
       setError("");
@@ -35,7 +38,7 @@ export default function CardModal({ card, boardTitle, isAdmin, onClose, onUpdate
     }
   };
 
-    const saveTitle = async () => {
+  const saveTitle = async () => {
     const t = title.trim();
     if (!t) return setTitle(card.title);
     if (t !== card.title) {
@@ -74,13 +77,14 @@ export default function CardModal({ card, boardTitle, isAdmin, onClose, onUpdate
 
         <input
           value={title}
+          readOnly={readOnly}
           maxLength={200}
           onChange={(e) => setTitle(e.target.value)}
           onBlur={saveTitle}
           onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
           className="w-full text-xl font-semibold bg-transparent rounded px-2 py-1 pr-8 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0079bf]"
         />
-        <p className="text-sm text-gray-500 px-2 mb-4">in list {boardTitle}</p>
+        <p className="text-sm text-gray-500 px-2 mb-4">in board {boardTitle}</p>
 
         {error && <p className="text-sm text-red-600 bg-red-50 rounded px-3 py-2 mb-3">{error}</p>}
 
@@ -107,12 +111,13 @@ export default function CardModal({ card, boardTitle, isAdmin, onClose, onUpdate
             <input
               type="date"
               value={due}
+              disabled={readOnly}
               onChange={(e) => setDue(e.target.value)}
               className={`rounded border px-2 py-1 text-sm ${
                 isOverdue(card.dueDate) ? "border-red-400 bg-red-50" : "border-gray-300 bg-white"
               }`}
             />
-            {due && (
+            {due && !readOnly && (
               <button onClick={() => setDue(null)} className="text-sm text-gray-600 hover:underline">
                 Clear
               </button>
@@ -161,7 +166,7 @@ export default function CardModal({ card, boardTitle, isAdmin, onClose, onUpdate
             </button>
           )}
         </div>
-        
+
         {/* Description */}
         <div className="px-2 mb-5">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-1">
@@ -194,15 +199,15 @@ export default function CardModal({ card, boardTitle, isAdmin, onClose, onUpdate
             </>
           ) : (
             <div
-              onClick={() => setEditingDesc(true)}
+              onClick={() => !readOnly && setEditingDesc(true)}
               className="text-sm rounded bg-gray-200/60 hover:bg-gray-200 px-3 py-2 min-h-[3rem] whitespace-pre-wrap cursor-pointer"
             >
-              {card.description || "Add a more detailed description..."}
+              {card.description || (readOnly ? "No description." : "Add a more detailed description...")}
             </div>
           )}
         </div>
 
-        {/* Creator info (rule CRD-4); shows once the backend sends it */}
+        {/* Creator info */}
         {(card.creator || card.createdAt) && (
           <p className="text-xs text-gray-500 px-2 mb-4">
             Created
@@ -211,30 +216,32 @@ export default function CardModal({ card, boardTitle, isAdmin, onClose, onUpdate
           </p>
         )}
 
-        {/* Delete with confirmation (rule CRD-5) */}
-        <div className="px-2 pt-3 border-t border-gray-300">
-          {confirmDelete ? (
-            <div className="flex items-center gap-3 text-sm">
-              <span className="text-gray-700">Delete this card for good?</span>
+        {/* Delete with confirmation */}
+        {!readOnly && (
+          <div className="px-2 pt-3 border-t border-gray-300">
+            {confirmDelete ? (
+              <div className="flex items-center gap-3 text-sm">
+                <span className="text-gray-700">Delete this card for good?</span>
+                <button
+                  onClick={() => run(() => onDelete(card._id))}
+                  className="bg-red-600 text-white px-3 py-1 rounded"
+                >
+                  Yes, delete
+                </button>
+                <button onClick={() => setConfirmDelete(false)} className="text-gray-600">
+                  No
+                </button>
+              </div>
+            ) : (
               <button
-                onClick={() => run(() => onDelete(card._id))}
-                className="bg-red-600 text-white px-3 py-1 rounded"
+                onClick={() => setConfirmDelete(true)}
+                className="flex items-center gap-2 text-sm text-gray-600 hover:text-red-600"
               >
-                Yes, delete
+                <Trash2 size={16} /> Delete card
               </button>
-              <button onClick={() => setConfirmDelete(false)} className="text-gray-600">
-                No
-              </button>
-            </div>
-          ) : (
-            <button
-              onClick={() => setConfirmDelete(true)}
-              className="flex items-center gap-2 text-sm text-gray-600 hover:text-red-600"
-            >
-              <Trash2 size={16} /> Delete card
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
