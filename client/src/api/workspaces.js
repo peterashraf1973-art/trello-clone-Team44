@@ -1,4 +1,3 @@
-
 import api from "./axios";
 
 export const listWorkspaces = () => api.get("/workspaces").then((r) => r.data);
@@ -25,3 +24,8 @@ export const listAssignableCards = (id) =>
   api.get(`/workspaces/${id}/assignable-cards`).then((r) => r.data);
 export const setMemberCards = (id, userId, cardIds) =>
   api.put(`/workspaces/${id}/members/${userId}/cards`, { cardIds }).then((r) => r.data);
+export const leaveWorkspace = (id, successorId) =>
+  api.post(`/workspaces/${id}/leave`, { successorId }).then((r) => r.data);
+export const getDeleteInfo = (id) => api.get(`/workspaces/${id}/delete-info`).then((r) => r.data);
+export const deleteWorkspace = (id, password) =>
+  api.delete(`/workspaces/${id}`, { data: { password } }).then((r) => r.data);

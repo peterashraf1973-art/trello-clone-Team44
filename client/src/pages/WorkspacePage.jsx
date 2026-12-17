@@ -4,6 +4,7 @@ import WorkspaceShell from "../components/workspaces/WorkspaceShell";
 import NameForm from "../components/workspaces/NameForm";
 import BoardsSlot from "../components/workspaces/BoardsSlot";
 import MembersPanel from "../components/workspaces/MembersPanel";
+import { DeleteAction, LeaveAction } from "../components/workspaces/WorkspaceActions";
 import { getWorkspace, listInvites, renameWorkspace, setViewSetting } from "../api/workspaces";
 
 const VIEWS = [
@@ -77,10 +78,12 @@ function WorkspaceContent({ id }) {
           </div>
         )}
 
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+        <DeleteAction workspace={workspace} />
         <button
           onClick={() => setShowMembers((open) => !open)}
           aria-expanded={showMembers}
-          className="ml-auto flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold cursor-pointer hover:bg-slate-50"
+          className="flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold cursor-pointer hover:bg-slate-50"
         >
           Members
           {invites.length > 0 && (
@@ -104,6 +107,9 @@ function WorkspaceContent({ id }) {
             ))}
           </div>
         )}
+
+        <LeaveAction workspace={workspace} />
+        </div>
       </div>
       {viewError && <p role="alert" className="px-6 text-sm text-[#b42318]">{viewError}</p>}
 
@@ -119,7 +125,8 @@ function WorkspaceContent({ id }) {
         />
       )}
       
-      <BoardsSlot boards={workspace.boards} role={workspace.role} view={workspace.view} version={cardsVersion} />    
+      <BoardsSlot boards={workspace.boards} role={workspace.role} view={workspace.view} version={cardsVersion} />
+
     </main>
   );
 }
