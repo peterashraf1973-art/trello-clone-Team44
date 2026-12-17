@@ -1,52 +1,16 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { Droppable, Draggable } from "@hello-pangea/dnd";
 import Card from "./Card";
 import AddCardForm from "./AddCardForm";
 import CardModal from "../card/CardModal";
 import BoardHeader from "./BoardHeader";
-import { getCards, createCard, updateCard, deleteCard, markDone, undoDone } from "../../api/cards";
-export default function Board({ board, isAdmin, onRename, onDelete }) {
-  const [cards, setCards] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+
+// One column. The cards live in BoardCanvas so a card can be dragged to another board.
+export default function Board({
+  board, cards, loading, loadError, isAdmin, dragHandleProps,
+  onRename, onDelete, onAddCard, onUpdateCard, onDone, onDeleteCard,
+}) {
   const [openId, setOpenId] = useState(null);
-
-  useEffect(() => {
-    let ignore = false;
-    getCards(board._id)
-      .then((data) => {
-        if (ignore) return;
-        setCards(data);
-        setLoadError("");
-      })
-      .catch(() => !ignore && setLoadError("Could not load cards"))
-      .finally(() => !ignore && setLoading(false));
-    return () => {
-      ignore = true;
-    };
-  }, [board._id]);
-
-  const handleAdd = async (title) => {
-    const card = await createCard({ title, board: board._id });
-    setCards((prev) => [...prev, card]);
-  };
-
-  const handleUpdate = async (id, data) => {
-    const updated = await updateCard(id, data);
-    setCards((prev) => prev.map((c) => (c._id === id ? updated : c)));
-  };
-
-  const handleDone = async (id, undo) => {
-    const updated = await (undo ? undoDone(id) : markDone(id));
-    setCards((prev) => prev.map((c) => (c._id === id ? updated : c)));
-  };
-
-  const handleDelete = async (id) => {
-    await deleteCard(id);
-    setCards((prev) => prev.filter((c) => c._id !== id));
-    setOpenId(null);
-  };
-
-  const sorted = [...cards].sort((a, b) => a.position - b.position);
   const openCard = cards.find((c) => c._id === openId);
 
   return (
@@ -54,28 +18,61 @@ export default function Board({ board, isAdmin, onRename, onDelete }) {
       <BoardHeader
         title={board.title}
         isAdmin={isAdmin}
+        dragHandleProps={dragHandleProps}
         onRename={(t) => onRename(board._id, t)}
         onDelete={() => onDelete(board)}
       />
 
       {loading && <p className="text-xs text-gray-500 px-2">Loading...</p>}
-      {loadError && <p className="text-xs text-red-600 px-2">{loadError}</p>}
+      {loadError && <p className="text-xs text-red-600 px-2">Could not load cards</p>}
 
-      {sorted.map((card) => (
-        <Card key={card._id} card={card} onOpen={setOpenId} />
-      ))}
+      <Droppable droppableId={board._id}>
+        {(provided, snapshot) => (
+          <div
+            ref={provided.innerRef}
+            {...provided.droppableProps}
+            className={`flex flex-col gap-2 min-h-[8px] rounded-lg ${
+              snapshot.isDraggingOver ? "bg-[#dcdfe4]" : ""
+            }`}
+          >
+            {cards.map((card, index) => (
+              <Draggable
+                key={card._id}
+                draggableId={card._id}
+                index={index}
+                isDragDisabled={!isAdmin}
+              >
+                {(drag, state) => (
+                  <div
+                    ref={drag.innerRef}
+                    {...drag.draggableProps}
+                    {...drag.dragHandleProps}
+                    className={state.isDragging ? "rotate-2 shadow-lg" : ""}
+                  >
+                    <Card card={card} onOpen={setOpenId} />
+                  </div>
+                )}
+              </Draggable>
+            ))}
+            {provided.placeholder}
+          </div>
+        )}
+      </Droppable>
 
-      {isAdmin && <AddCardForm onAdd={handleAdd} />}
+      {isAdmin && <AddCardForm onAdd={(title) => onAddCard(board._id, title)} />}
 
       {openCard && (
         <CardModal
           card={openCard}
           boardTitle={board.title}
-          onClose={() => setOpenId(null)}
           isAdmin={isAdmin}
-          onUpdate={handleUpdate}
-          onDone={handleDone}
-          onDelete={handleDelete}
+          onClose={() => setOpenId(null)}
+          onUpdate={onUpdateCard}
+          onDone={onDone}
+          onDelete={async (id) => {
+            await onDeleteCard(board._id, id);
+            setOpenId(null);
+          }}
         />
       )}
     </div>

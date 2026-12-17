@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 
-export default function BoardHeader({ title, isAdmin, onRename, onDelete }) {
+export default function BoardHeader({ title, isAdmin, dragHandleProps, onRename, onDelete }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(title);
   const [error, setError] = useState("");
@@ -43,13 +43,14 @@ export default function BoardHeader({ title, isAdmin, onRename, onDelete }) {
           />
         ) : (
           <h2
+            {...(dragHandleProps || {})}
             onClick={() => {
               if (!isAdmin) return;
               setValue(title);
               setEditing(true);
             }}
             className={`flex-1 min-w-0 break-words font-semibold text-sm text-gray-700 ${
-              isAdmin ? "cursor-pointer" : ""
+              isAdmin ? "cursor-grab" : ""
             }`}
           >
             {title}
