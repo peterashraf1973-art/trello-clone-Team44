@@ -26,8 +26,9 @@ export default function App() {
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/users/:userId" element={<UserProfilePage />} />
           <Route path="/account" element={<Navigate to="/profile" replace />} />
-          <Route path="/workspaces" element={<WorkspacesPage />} />
-          <Route path="/workspaces/:workspaceId" element={<WorkspacePage />} />
+          <Route path="/workspaces" element={<WorkspacesPage />}>
+            <Route path=":workspaceId" element={<WorkspacePage />} />
+          </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>

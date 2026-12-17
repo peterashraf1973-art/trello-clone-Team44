@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import WorkspaceShell from "../components/workspaces/WorkspaceShell";
+import { useParams, useOutletContext } from "react-router-dom";
 import NameForm from "../components/workspaces/NameForm";
 import BoardsSlot from "../components/workspaces/BoardsSlot";
 import MembersPanel from "../components/workspaces/MembersPanel";
@@ -18,6 +17,7 @@ async function load(id) {
 }
 
 function WorkspaceContent({ id }) {
+  const { updateName } = useOutletContext();
   const [workspace, setWorkspace] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [viewError, setViewError] = useState("");
@@ -45,6 +45,7 @@ function WorkspaceContent({ id }) {
 
   const rename = async (name) => {
     await renameWorkspace(id, name);
+    updateName(id, name);
     setWorkspace((prev) => ({ ...prev, name }));
     setRenaming(false);
   };
@@ -59,8 +60,8 @@ function WorkspaceContent({ id }) {
     }
   };
 
-  return (
-    <main className="mx-auto w-full max-w-6xl flex flex-col gap-4 py-8">
+   return (
+    <main className="w-full min-w-0 flex flex-col gap-4 py-8">
       <div className="px-6 flex flex-wrap items-center justify-between gap-3">
         {renaming ? (
           <div className="flex flex-wrap gap-2">
@@ -90,7 +91,7 @@ function WorkspaceContent({ id }) {
             <span aria-label={`${invites.length} pending requests`} className="rounded-full bg-[#0c66e4] px-2 text-xs text-white">
               {invites.length}
             </span>
-          )}
+            )}
         </button>
 
         {workspace.role === "member" && (
@@ -122,7 +123,7 @@ function WorkspaceContent({ id }) {
             await refresh();
             setCardsVersion((v) => v + 1);
           }}
-        />
+           />
       )}
       
       <BoardsSlot boards={workspace.boards} role={workspace.role} view={workspace.view} version={cardsVersion} />
@@ -134,8 +135,6 @@ function WorkspaceContent({ id }) {
 export default function WorkspacePage() {
   const { workspaceId } = useParams();
   return (
-    <WorkspaceShell>
       <WorkspaceContent key={workspaceId} id={workspaceId} />
-    </WorkspaceShell>
   );
 }

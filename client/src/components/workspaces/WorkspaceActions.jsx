@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { deleteWorkspace, getDeleteInfo, leaveWorkspace } from "../../api/workspaces";
 
 const PRIMARY = "rounded-md px-4 py-2 text-sm font-semibold text-white cursor-pointer disabled:opacity-60";
@@ -24,6 +24,7 @@ function Dialog({ title, onClose, children }) {
 
 function LeaveDialog({ workspace, onClose }) {
   const navigate = useNavigate();
+  const { removeWorkspace } = useOutletContext();
   const admins = workspace.members.filter((m) => m.role === "admin");
   const isOwner = workspace.role === "owner";
   const [successor, setSuccessor] = useState(admins[0]?.id || "");
@@ -36,6 +37,7 @@ function LeaveDialog({ workspace, onClose }) {
     setError("");
     try {
       await leaveWorkspace(workspace.id, isOwner ? successor : undefined);
+      removeWorkspace(workspace.id);
       navigate("/workspaces");
     } catch (err) {
       setError(errorText(err));
@@ -58,7 +60,7 @@ function LeaveDialog({ workspace, onClose }) {
     <Dialog title={`Leave ${workspace.name}?`} onClose={onClose}>
       {isOwner && !confirming && (
         <label className="flex flex-col gap-1">
-          Who becomes the new owner?
+            Who becomes the new owner?
           <select value={successor} onChange={(e) => setSuccessor(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2">
             {admins.map((a) => (
               <option key={a.id} value={a.id}>{a.name}</option>
@@ -83,11 +85,12 @@ function LeaveDialog({ workspace, onClose }) {
 
 function DeleteDialog({ workspace, onClose }) {
   const navigate = useNavigate();
+  const { removeWorkspace } = useOutletContext();
   const [info, setInfo] = useState(null);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
+  
   useEffect(() => {
     getDeleteInfo(workspace.id)
       .then(setInfo)
@@ -100,6 +103,7 @@ function DeleteDialog({ workspace, onClose }) {
     setError("");
     try {
       await deleteWorkspace(workspace.id, password);
+      removeWorkspace(workspace.id);
       navigate("/workspaces");
     } catch (err) {
       setError(errorText(err));
@@ -138,7 +142,7 @@ function DeleteDialog({ workspace, onClose }) {
 export function LeaveAction({ workspace }) {
   const [open, setOpen] = useState(false);
   if (workspace.members.length === 1) return null;
-
+  
   return (
     <>
       <button

@@ -6,10 +6,10 @@ import ChatButton from "../chat/ChatButton";
 import ChatPopup from "../chat/ChatPopup";
 import { ChatProvider } from "../../context/ChatContext";
 
-export default function WorkspaceShell({ children }) {
+export default function WorkspaceShell({ children, fullHeight = false }) {
   const { user, loading, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [imgError, setImgError] = useState(false);
+  const [failedUrl, setFailedUrl] = useState(null);
   const menuRef = useRef(null);
 
   const avatarUrl = user?.profile?.avatarUrl || "";
@@ -22,10 +22,6 @@ export default function WorkspaceShell({ children }) {
     .join("");
 
   useEffect(() => {
-    setImgError(false);
-  }, [avatarUrl]);
-
-  useEffect(() => {
     if (!menuOpen) return;
     function handleOutsideClick(e) {
       if (menuRef.current && !menuRef.current.contains(e.target)) {
@@ -34,7 +30,7 @@ export default function WorkspaceShell({ children }) {
     }
     function handleEscape(e) {
       if (e.key === "Escape") setMenuOpen(false);
-    }
+       }
     document.addEventListener("mousedown", handleOutsideClick);
     document.addEventListener("keydown", handleEscape);
     return () => {
@@ -49,8 +45,8 @@ export default function WorkspaceShell({ children }) {
 
   return (
     <ChatProvider>
-      <div className="min-h-screen bg-[#f4f5f7] text-[#172b4d] flex flex-col">
-        <header className="border-b border-slate-200 bg-white">
+      <div className={`${fullHeight ? "h-dvh overflow-hidden" : "min-h-screen"} bg-[#f4f5f7] text-[#172b4d] flex flex-col`}>
+        <header className="shrink-0 border-b border-slate-200 bg-white">
           <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
             <Link to="/workspaces" className="text-xl font-bold tracking-tight text-[#0c66e4]">Orbito</Link>
             <div className="flex items-center gap-2">
@@ -64,12 +60,12 @@ export default function WorkspaceShell({ children }) {
                 aria-haspopup="menu"
                 aria-label="Account menu"
                 className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-slate-300 bg-[#227d9b] text-xs font-bold text-white hover:opacity-90 cursor-pointer"
-              >
-                {avatarUrl && !imgError ? (
+                >
+                {avatarUrl && avatarUrl !== failedUrl ? (
                   <img
                     src={avatarUrl}
                     alt={displayName || user.name}
-                    onError={() => setImgError(true)}
+                    onError={() => setFailedUrl(avatarUrl)}
                     className="h-full w-full object-cover"
                   />
                 ) : (
@@ -92,7 +88,7 @@ export default function WorkspaceShell({ children }) {
                   </Link>
                   <button
                     type="button"
-                    role="menuitem"
+                        role="menuitem"
                     onClick={() => {
                       setMenuOpen(false);
                       logout();

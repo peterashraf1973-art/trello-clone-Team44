@@ -21,7 +21,7 @@ export default function NameForm({ initial = "", action, onSubmit }) {
     }
   };
 
-  return (
+   return (
     <form onSubmit={submit} className="flex flex-wrap gap-2 items-center">
       <input
         value={name}
@@ -29,7 +29,7 @@ export default function NameForm({ initial = "", action, onSubmit }) {
         maxLength={100}
         aria-label="Workspace name"
         placeholder="Workspace name"
-        className="border border-slate-300 rounded-lg bg-white text-[#172b4d] px-3 py-2"
+        className="min-w-0 max-w-full border border-slate-300 rounded-lg bg-white text-[#172b4d] px-3 py-2"
       />
       <button
         disabled={saving}
