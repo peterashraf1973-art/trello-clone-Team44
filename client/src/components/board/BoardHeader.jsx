@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 
-export default function BoardHeader({ title, isAdmin, dragHandleProps, onRename, onDelete }) {
+export default function BoardHeader({ title, isAdmin, onMoveLeft, onMoveRight, onRename, onDelete }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(title);
   const [error, setError] = useState("");
@@ -43,18 +43,39 @@ export default function BoardHeader({ title, isAdmin, dragHandleProps, onRename,
           />
         ) : (
           <h2
-            {...(dragHandleProps || {})}
             onClick={() => {
               if (!isAdmin) return;
               setValue(title);
               setEditing(true);
             }}
             className={`flex-1 min-w-0 break-words font-semibold text-sm text-gray-700 ${
-              isAdmin ? "cursor-grab" : ""
+              isAdmin ? "cursor-pointer" : ""
             }`}
           >
             {title}
           </h2>
+        )}
+        {isAdmin && !editing && (
+          <>
+            <button
+              onClick={onMoveLeft}
+              disabled={!onMoveLeft}
+              className="text-gray-500 hover:text-gray-900 cursor-pointer disabled:opacity-30 disabled:cursor-default"
+              aria-label="Move board left"
+              title="Move board left"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              onClick={onMoveRight}
+              disabled={!onMoveRight}
+              className="text-gray-500 hover:text-gray-900 cursor-pointer disabled:opacity-30 disabled:cursor-default"
+              aria-label="Move board right"
+              title="Move board right"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </>
         )}
         {isAdmin && !editing && (
           <button

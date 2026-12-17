@@ -7,18 +7,19 @@ import BoardHeader from "./BoardHeader";
 
 // One column. The cards live in BoardCanvas so a card can be dragged to another board.
 export default function Board({
-  board, cards, loading, loadError, isAdmin, dragHandleProps,
+  board, cards, loading, loadError, isAdmin,  onMoveLeft, onMoveRight,
   onRename, onDelete, onAddCard, onUpdateCard, onDone, onDeleteCard,
 }) {
   const [openId, setOpenId] = useState(null);
   const openCard = cards.find((c) => c._id === openId);
 
   return (
-    <div className="bg-[#ebecf0] rounded-xl w-72 shrink-0 p-2 flex flex-col gap-2 h-fit">
+    <div className="bg-[#ebecf0] rounded-xl w-full p-2 flex flex-col gap-2 h-fit">
       <BoardHeader
         title={board.title}
         isAdmin={isAdmin}
-        dragHandleProps={dragHandleProps}
+        onMoveLeft={onMoveLeft}
+        onMoveRight={onMoveRight}
         onRename={(t) => onRename(board._id, t)}
         onDelete={() => onDelete(board)}
       />
@@ -31,7 +32,7 @@ export default function Board({
           <div
             ref={provided.innerRef}
             {...provided.droppableProps}
-            className={`flex flex-col gap-2 min-h-[8px] rounded-lg ${
+            className={`flex flex-col gap-2 min-h-[8px] max-h-[60vh] overflow-y-auto rounded-lg ${
               snapshot.isDraggingOver ? "bg-[#dcdfe4]" : ""
             }`}
           >

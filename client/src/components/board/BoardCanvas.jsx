@@ -87,6 +87,22 @@ export default function BoardCanvas({ workspaceId, boards: initialBoards, isAdmi
     setCards((prev) => ({ ...prev, [boardId]: prev[boardId].filter((c) => c._id !== id) }));
   };
 
+    // Moves a board one place left or right (the arrow buttons on the board header).
+  const moveBoard = (id, step) => {
+    const index = sorted.findIndex((b) => b._id === id);
+    const target = index + step;
+    if (index < 0 || target < 0 || target >= sorted.length) return;
+    const others = sorted.filter((b) => b._id !== id);
+    const position = positionAt(others, target);
+    const before = boards;
+    setDragError("");
+    setBoards((prev) => prev.map((b) => (b._id === id ? { ...b, position } : b)));
+    reorderBoard(id, position).catch(() => {
+      setBoards(before);
+      setDragError("Could not move the board. Try again.");
+    });
+  };
+
   // ---------- drag and drop ----------
   const onDragEnd = (result) => {
     const { source, destination, type, draggableId } = result;
@@ -142,19 +158,20 @@ export default function BoardCanvas({ workspaceId, boards: initialBoards, isAdmi
             <div
               ref={provided.innerRef}
               {...provided.droppableProps}
-              className="flex gap-3 px-6 pb-6 overflow-x-auto items-start"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 px-6 pb-6 items-start"
             >
               {sorted.map((b, index) => (
-                <Draggable key={b._id} draggableId={b._id} index={index} isDragDisabled={!isAdmin}>
+                <Draggable key={b._id} draggableId={b._id} index={index} isDragDisabled>
                   {(drag) => (
-                    <div ref={drag.innerRef} {...drag.draggableProps} className="shrink-0">
+                    <div ref={drag.innerRef} {...drag.draggableProps} className="min-w-0">
                       <Board
                         board={b}
                         cards={cards[b._id] || []}
                         loading={!loaded[b._id]}
                         loadError={loadErrors[b._id]}
                         isAdmin={isAdmin}
-                        dragHandleProps={isAdmin ? drag.dragHandleProps : null}
+                        onMoveLeft={index > 0 ? () => moveBoard(b._id, -1) : null}
+                        onMoveRight={index < sorted.length - 1 ? () => moveBoard(b._id, 1) : null}
                         onRename={handleRename}
                         onDelete={setDeleting}
                         onAddCard={handleAddCard}
