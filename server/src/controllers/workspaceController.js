@@ -47,7 +47,7 @@ function buildThinkingConfig(model) {
   return { thinkingLevel: "low" };
 }
 
-async function callGeminiSummary(model, systemText, userText, timeoutMs = 10000) {
+async function callGeminiSummary(model, systemText, userText, timeoutMs = 22000) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -73,7 +73,7 @@ async function callGeminiSummary(model, systemText, userText, timeoutMs = 10000)
           ],
           generationConfig: {
             temperature: 0.2,
-            maxOutputTokens: 1200,
+            maxOutputTokens: 2200,
             responseMimeType: "application/json",
             thinkingConfig: buildThinkingConfig(model),
           },
@@ -236,10 +236,10 @@ export async function summarizeWorkspace(req, res) {
   const primaryModel = (process.env.GEMINI_API_MODEL || "gemini-3.8-flash").trim();
   const fallbackModel = "gemini-3.5-flash-lite";
 
-  const deadline = Date.now() + 22000;
+  const deadline = Date.now() + 42000;
   let geminiRes;
   try {
-    geminiRes = await callGeminiSummary(primaryModel, systemText, userText, 10000);
+    geminiRes = await callGeminiSummary(primaryModel, systemText, userText, 22000);
 
     if (
       (geminiRes.status === 503 || geminiRes.status === 429) &&
@@ -251,7 +251,7 @@ export async function summarizeWorkspace(req, res) {
         fallbackModel,
         systemText,
         userText,
-        Math.max(4000, deadline - Date.now())
+        Math.max(5000, deadline - Date.now())
       );
     }
 
@@ -262,7 +262,7 @@ export async function summarizeWorkspace(req, res) {
         fallbackModel,
         systemText,
         userText,
-        Math.max(4000, deadline - Date.now())
+        Math.max(5000, deadline - Date.now())
       );
     }
   } catch (err) {
