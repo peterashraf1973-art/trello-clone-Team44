@@ -54,7 +54,6 @@
 }
 .auth-column:nth-child(2) .auth-mini-card {
   background: var(--note);
-  transform: rotate(-2deg);
 }
 .auth-tagline { margin: 0; font-size: 1.05rem; max-width: 22ch; line-height: 1.4; opacity: 0.9; }
 
@@ -186,3 +185,31 @@
 .auth-divider { display: flex; align-items: center; gap: 0.75rem; margin: 1.25rem 0 1rem; color: var(--muted); font-size: 0.85rem; }
 .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .auth-google { display: flex; justify-content: center; min-height: 44px; }
+
+/* Saved account ("Continue as …") on login/register */
+.auth-saved { display: flex; flex-direction: column; gap: 1rem; }
+.auth-saved-account {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.85rem 1rem;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+.auth-saved-avatar { width: 2.75rem; height: 2.75rem; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.auth-saved-initials { display: grid; place-items: center; background: var(--board); color: #fff; font-weight: 600; }
+.auth-saved-text { display: flex; flex-direction: column; min-width: 0; }
+.auth-saved-text strong { color: var(--ink); }
+.auth-saved-text span { color: var(--muted); font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auth-link-button {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--board);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.auth-link-button:focus-visible { outline: 3px solid var(--note); outline-offset: 2px; }

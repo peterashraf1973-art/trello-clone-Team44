@@ -4,13 +4,14 @@ import { useAuth } from "../context/AuthContext";
 import AuthLayout from "./AuthLayout";
 import PasswordInput from "./PasswordInput";
 import GoogleSignInButton from "./GoogleSignInButton";
+import SignedInCard from "./SignedInCard";
 
 // Change these to match the routes in App.jsx
 const AFTER_LOGIN = "/workspaces";
 const VERIFY_PAGE = "/verify-email";
 
 export default function LoginPage() {
-  const { login, loginWithGoogle } = useAuth();
+  const { user, loading, login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const notice = location.state?.notice;
@@ -49,6 +50,16 @@ export default function LoginPage() {
       setError(err.response?.data?.message || "Can't reach the server. Try again.");
     }
   };
+
+  // Saved login on this browser: show the account with a one-click "Continue as …".
+  if (loading) return null;
+  if (user && !submitting) {
+    return (
+      <AuthLayout heading="Welcome back" subheading="This browser remembers your account.">
+        <SignedInCard user={user} />
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout heading="Log in" subheading="Welcome back. Pick up where your team left off.">

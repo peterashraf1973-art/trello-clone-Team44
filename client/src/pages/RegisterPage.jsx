@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import AuthLayout, { DevLink } from "./AuthLayout";
 import PasswordInput from "./PasswordInput";
 import GoogleSignInButton from "./GoogleSignInButton";
+import SignedInCard from "./SignedInCard";
 import { passwordStrength, STRENGTH_TEXT } from "./passwordStrength";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -18,7 +19,7 @@ function validate({ name, email, password, confirm }) {
 }
 
 export default function RegisterPage() {
-  const { register, loginWithGoogle } = useAuth();
+  const { user, loading, register, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "" });
   const [errors, setErrors] = useState({});
@@ -54,6 +55,17 @@ export default function RegisterPage() {
   };
 
   // "Check your email" screen right after registering (ACC-8)
+  // Already signed in (saved login): show the account with "Continue as …" / "Use another account".
+  // Not while submitting/after registering, so the "Check your email" screen still shows.
+  if (loading) return null;
+  if (user && !submitting && !registeredEmail) {
+    return (
+      <AuthLayout heading="You're already signed in" subheading="Continue, or sign out to create a new account.">
+        <SignedInCard user={user} />
+      </AuthLayout>
+    );
+  }
+
   if (registeredEmail) {
     return (
       <AuthLayout heading="Check your email">
