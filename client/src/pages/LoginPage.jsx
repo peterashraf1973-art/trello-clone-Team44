@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import AuthLayout from "./AuthLayout";
 import PasswordInput from "./PasswordInput";
@@ -10,7 +10,7 @@ const AFTER_LOGIN = "/workspaces";
 const VERIFY_PAGE = "/verify-email";
 
 export default function LoginPage() {
-  const { login, loginWithGoogle } = useAuth();
+  const { user, loading, login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const notice = location.state?.notice;
@@ -49,6 +49,12 @@ export default function LoginPage() {
       setError(err.response?.data?.message || "Can't reach the server. Try again.");
     }
   };
+
+  // Saved login ("Keep me signed in"): skip the form and go straight in.
+  if (loading) return null;
+  if (user && !submitting) {
+    return <Navigate to={user.isVerified ? AFTER_LOGIN : VERIFY_PAGE} replace />;
+  }
 
   return (
     <AuthLayout heading="Log in" subheading="Welcome back. Pick up where your team left off.">

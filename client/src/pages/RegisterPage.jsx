@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import AuthLayout, { DevLink } from "./AuthLayout";
 import PasswordInput from "./PasswordInput";
@@ -18,7 +18,7 @@ function validate({ name, email, password, confirm }) {
 }
 
 export default function RegisterPage() {
-  const { register, loginWithGoogle } = useAuth();
+  const { user, loading, register, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "" });
   const [errors, setErrors] = useState({});
@@ -54,6 +54,13 @@ export default function RegisterPage() {
   };
 
   // "Check your email" screen right after registering (ACC-8)
+  // Already signed in (saved login): no need to register again.
+  // Not while submitting/after registering, so the "Check your email" screen still shows.
+  if (loading) return null;
+  if (user && !submitting && !registeredEmail) {
+    return <Navigate to={user.isVerified ? "/workspaces" : "/verify-email"} replace />;
+  }
+
   if (registeredEmail) {
     return (
       <AuthLayout heading="Check your email">
