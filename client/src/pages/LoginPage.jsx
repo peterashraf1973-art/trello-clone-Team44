@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import AuthLayout from "./AuthLayout";
 import PasswordInput from "./PasswordInput";
 import GoogleSignInButton from "./GoogleSignInButton";
+import SignedInCard from "./SignedInCard";
 
 // Change these to match the routes in App.jsx
 const AFTER_LOGIN = "/workspaces";
@@ -50,10 +51,14 @@ export default function LoginPage() {
     }
   };
 
-  // Saved login ("Keep me signed in"): skip the form and go straight in.
+  // Saved login on this browser: show the account with a one-click "Continue as …".
   if (loading) return null;
   if (user && !submitting) {
-    return <Navigate to={user.isVerified ? AFTER_LOGIN : VERIFY_PAGE} replace />;
+    return (
+      <AuthLayout heading="Welcome back" subheading="This browser remembers your account.">
+        <SignedInCard user={user} />
+      </AuthLayout>
+    );
   }
 
   return (

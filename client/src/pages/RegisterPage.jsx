@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import AuthLayout, { DevLink } from "./AuthLayout";
 import PasswordInput from "./PasswordInput";
 import GoogleSignInButton from "./GoogleSignInButton";
+import SignedInCard from "./SignedInCard";
 import { passwordStrength, STRENGTH_TEXT } from "./passwordStrength";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -54,11 +55,15 @@ export default function RegisterPage() {
   };
 
   // "Check your email" screen right after registering (ACC-8)
-  // Already signed in (saved login): no need to register again.
+  // Already signed in (saved login): show the account with "Continue as …" / "Use another account".
   // Not while submitting/after registering, so the "Check your email" screen still shows.
   if (loading) return null;
   if (user && !submitting && !registeredEmail) {
-    return <Navigate to={user.isVerified ? "/workspaces" : "/verify-email"} replace />;
+    return (
+      <AuthLayout heading="You're already signed in" subheading="Continue, or sign out to create a new account.">
+        <SignedInCard user={user} />
+      </AuthLayout>
+    );
   }
 
   if (registeredEmail) {
