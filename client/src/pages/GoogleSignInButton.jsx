@@ -61,6 +61,7 @@ export default function GoogleSignInButton({ onCredential, text = "signin_with" 
           text,
           shape: "rectangular",
           logo_alignment: "center",
+          locale: "en", // match the rest of the app instead of the browser's language
           width: box.current.offsetWidth || 380,
         });
       })
