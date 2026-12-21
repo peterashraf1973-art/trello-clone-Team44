@@ -117,6 +117,8 @@ export default function ProfilePage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordMsg, setPasswordMsg] = useState(null);
 
+  const hasPassword = user?.hasPassword ?? true;
+
   useEffect(() => {
     if (!loading && !user) {
       navigate("/login", { replace: true });
@@ -203,18 +205,26 @@ export default function ProfilePage() {
 
     setSavingPassword(true);
     try {
-      const res = await changeAccountPassword({ currentPassword, newPassword });
+      const payload = hasPassword
+        ? { currentPassword, newPassword }
+        : { newPassword };
+      const res = await changeAccountPassword(payload);
       if (res.token) setSessionToken(res.token);
       if (res.user) setUser(res.user);
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
       setShowPasswords({ current: false, newPass: false, confirm: false });
-      setPasswordMsg({ type: "ok", text: res.message || "Password changed." });
+      setPasswordMsg({
+        type: "ok",
+        text: res.message || (hasPassword ? "Password changed." : "Password set."),
+      });
     } catch (err) {
       setPasswordMsg({
         type: "err",
-        text: err.response?.data?.message || "Failed to change password.",
+        text:
+          err.response?.data?.message ||
+          (hasPassword ? "Failed to change password." : "Failed to set password."),
       });
     } finally {
       setSavingPassword(false);
@@ -282,7 +292,7 @@ export default function ProfilePage() {
               tab === "password" ? "bg-[#1c2b41] text-[#579dff]" : "text-slate-300 hover:bg-slate-800"
             }`}
           >
-            Change password
+            {hasPassword ? "Change password" : "Set password"}
           </button>
         </aside>
 
@@ -443,9 +453,13 @@ export default function ProfilePage() {
           ) : (
             <form key="password" onSubmit={handleChangePassword} className="animate-tab space-y-6">
               <div>
-                <h1 className="text-2xl font-bold text-white">Change password</h1>
+                <h1 className="text-2xl font-bold text-white">
+                  {hasPassword ? "Change password" : "Set password"}
+                </h1>
                 <p className="mt-1 text-sm text-slate-400">
-                  Enter your current password and a new password (minimum 8 characters).
+                  {hasPassword
+                    ? "Enter your current password and a new password (minimum 8 characters)."
+                    : "You signed in with Google. Set a password (minimum 8 characters) to also sign in with email and password."}
                 </p>
               </div>
 
@@ -462,16 +476,18 @@ export default function ProfilePage() {
               )}
 
               <section className="space-y-4 rounded-lg border border-slate-800 bg-[#1d2125] p-6">
-                <PasswordInput
-                  id="current-password"
-                  label="Current password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  visible={showPasswords.current}
-                  onToggleVisibility={() =>
-                    setShowPasswords((prev) => ({ ...prev, current: !prev.current }))
-                  }
-                />
+                {hasPassword && (
+                  <PasswordInput
+                    id="current-password"
+                    label="Current password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    visible={showPasswords.current}
+                    onToggleVisibility={() =>
+                      setShowPasswords((prev) => ({ ...prev, current: !prev.current }))
+                    }
+                  />
+                )}
                 <PasswordInput
                   id="new-password"
                   label="New password"
@@ -500,7 +516,13 @@ export default function ProfilePage() {
                     disabled={savingPassword}
                     className="rounded-md bg-[#579dff] px-5 py-2 text-sm font-semibold text-[#101214] hover:bg-[#85b8ff] disabled:opacity-60"
                   >
-                    {savingPassword ? "Updating..." : "Change password"}
+                    {savingPassword
+                      ? hasPassword
+                        ? "Updating..."
+                        : "Saving..."
+                      : hasPassword
+                        ? "Change password"
+                        : "Set password"}
                   </button>
                 </div>
               </section>

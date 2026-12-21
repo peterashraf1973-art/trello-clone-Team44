@@ -25,7 +25,7 @@ export default function AuthLayout({ heading, subheading, children }) {
   return (
     <div className="auth-page">
       <aside className="auth-board" aria-hidden="true">
-        <p className="auth-brand">Team44 Boards</p>
+        <p className="auth-brand">Your Space to get things done</p>
         <div className="auth-columns">
           {columns.map((col) => (
             <div className="auth-column" key={col.title}>

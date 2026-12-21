@@ -121,11 +121,17 @@ userSchema.statics.hashPassword = async function (plainPassword) {
 };
 
 userSchema.methods.toSafeUser = function () {
+  const hasPassword =
+    typeof this.passwordHash === "string" && this.passwordHash.length > 0
+      ? true
+      : Boolean(this.passwordChangedAt) || !this.googleId;
+
   return {
     id: this._id.toString(),
     name: this.name,
     email: this.email,
     isVerified: this.isVerified,
+    hasPassword,
     passwordChangedAt: this.passwordChangedAt,
     profile: {
       publicName: this.profile?.publicName || this.name,

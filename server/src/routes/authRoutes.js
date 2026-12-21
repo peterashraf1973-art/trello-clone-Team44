@@ -106,7 +106,7 @@ router.post("/login", async (req, res, next) => {
       return res.status(400).json({ message: "Email and password are required" });
     }
 
-    const user = await User.findOne({ email }).select("+passwordHash");
+    const user = await User.findOne({ email }).select("+passwordHash +googleId");
     if (!user || !(await user.verifyPassword(password))) {
       return res.status(401).json({ message: "Wrong email or password" });
     }
@@ -150,9 +150,9 @@ router.post("/google", async (req, res, next) => {
     }
 
     const email = payload.email.toLowerCase();
-    let user = await User.findOne({ googleId: payload.sub });
+    let user = await User.findOne({ googleId: payload.sub }).select("+passwordHash +googleId");
     if (!user) {
-      user = await User.findOne({ email }).select("+googleId");
+      user = await User.findOne({ email }).select("+googleId +passwordHash");
       if (user) {
         user.googleId = payload.sub;
         user.isVerified = true;
@@ -180,8 +180,13 @@ router.post("/google", async (req, res, next) => {
   }
 });
 
-router.get("/me", requireAuth, (req, res) => {
-  return res.status(200).json({ user: req.user.toSafeUser() });
+router.get("/me", requireAuth, async (req, res, next) => {
+  try {
+    const userWithHash = await User.findById(req.user._id).select("+passwordHash +googleId");
+    return res.status(200).json({ user: (userWithHash || req.user).toSafeUser() });
+  } catch (err) {
+    next(err);
+  }
 });
 
 router.get("/users/:id", requireAuth, async (req, res, next) => {
@@ -256,7 +261,7 @@ router.post("/verify-email", async (req, res, next) => {
     const user = await User.findOne({
       verificationTokenHash: hashToken(token),
       verificationTokenExpires: { $gt: new Date() },
-    });
+    }).select("+passwordHash +googleId");
     if (!user) {
       return res.status(400).json({ message: "Verification link is invalid or has expired" });
     }
@@ -362,7 +367,10 @@ router.post("/reset-password", async (req, res, next) => {
 
 router.patch("/profile", requireAuth, async (req, res, next) => {
   try {
-    const user = req.user;
+    const user = await User.findById(req.user._id).select("+passwordHash +googleId");
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
     const { name, profile = {}, visibility = {} } = req.body || {};
 
     if (name !== undefined) {
@@ -440,27 +448,31 @@ router.patch("/change-password", requireAuth, async (req, res, next) => {
       typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";
     const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
 
-    if (!currentPassword || !newPassword) {
-      return res.status(400).json({ message: "Current password and new password are required" });
-    }
-
     const passwordError = validatePassword(newPassword);
     if (passwordError) {
       return res.status(400).json({ message: passwordError });
     }
 
-    if (currentPassword === newPassword) {
-      return res.status(400).json({ message: "New password must be different from current password" });
-    }
-
-    const userWithHash = await User.findById(req.user._id).select("+passwordHash");
+    const userWithHash = await User.findById(req.user._id).select("+passwordHash +googleId");
     if (!userWithHash) {
       return res.status(404).json({ message: "User not found" });
     }
 
-    const validCurrent = await userWithHash.verifyPassword(currentPassword);
-    if (!validCurrent) {
-      return res.status(400).json({ message: "Current password is incorrect" });
+    const hasExistingPassword = Boolean(userWithHash.passwordHash);
+
+    if (hasExistingPassword) {
+      if (!currentPassword) {
+        return res.status(400).json({ message: "Current password and new password are required" });
+      }
+      if (currentPassword === newPassword) {
+        return res
+          .status(400)
+          .json({ message: "New password must be different from current password" });
+      }
+      const validCurrent = await userWithHash.verifyPassword(currentPassword);
+      if (!validCurrent) {
+        return res.status(400).json({ message: "Current password is incorrect" });
+      }
     }
 
     userWithHash.passwordHash = await User.hashPassword(newPassword);
@@ -471,7 +483,9 @@ router.patch("/change-password", requireAuth, async (req, res, next) => {
     const freshToken = signToken(userWithHash, userWithHash.tokenVersion, rememberFromRequest(req));
 
     return res.status(200).json({
-      message: "Password updated. Other sessions have been signed out.",
+      message: hasExistingPassword
+        ? "Password updated. Other sessions have been signed out."
+        : "Password set. You can now sign in with email and password as well as Google.",
       token: freshToken,
       user: userWithHash.toSafeUser(),
     });
