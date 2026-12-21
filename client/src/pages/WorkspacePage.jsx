@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { useParams, useOutletContext } from "react-router-dom";
+import { useWorkspaceSync } from "../socket/useWorkspaceSync";
+import {  useCallback,  useEffect,  useRef, useState,} from "react";
+import {  useNavigate,  useParams,  useOutletContext,} from "react-router-dom";
 import NameForm from "../components/workspaces/NameForm";
 import BoardsSlot from "../components/workspaces/BoardsSlot";
 import MembersPanel from "../components/workspaces/MembersPanel";
@@ -26,19 +27,55 @@ function WorkspaceContent({ id }) {
   const [showMembers, setShowMembers] = useState(false);
   const [cardsVersion, setCardsVersion] = useState(0);
 
-  const apply = ([data, pending]) => {
-    setWorkspace(data);
-    setInvites(pending);
-  };
-  const refresh = () => load(id).then(apply);
+  const navigate = useNavigate();
 
-  useEffect(() => {
-    load(id)
-      .then(apply)
-      .catch((err) =>
-        setLoadError(err.response?.status === 404 ? "Workspace not found." : "Couldn't load this workspace. Reload to try again.")
+const request = useRef(0);
+
+const refresh = useCallback(() => {
+  const ticket = ++request.current;
+
+  return load(id)
+    .then(([data, pending]) => {
+      if (ticket !== request.current) return;
+
+      setWorkspace(data);
+      setInvites(pending);
+      setLoadError("");
+
+      if (data.role === "member") {
+        setRenaming(false);
+      }
+    })
+    .catch(err => {
+      if (ticket !== request.current) return;
+
+      if ([403, 404].includes(err.response?.status)) {
+        navigate("/workspaces", { replace: true });
+        return;
+      }
+
+      setLoadError(
+        "Couldn't refresh this workspace. Reload to try again."
       );
-  }, [id]);
+    });
+}, [id, navigate]);
+
+useEffect(() => {
+  void refresh();
+
+  return () => {
+    request.current += 1;
+  };
+}, [refresh]);
+
+useWorkspaceSync(event => {
+  if (
+    !event.removed &&
+    (!event.id || event.id === id)
+  ) {
+    void refresh();
+  }
+});
 
   if (loadError) return <p role="alert" className="p-6 text-[#b42318]">{loadError}</p>;
   if (!workspace) return <p className="p-6">Loading...</p>;
@@ -54,7 +91,7 @@ function WorkspaceContent({ id }) {
     setViewError("");
     try {
       await setViewSetting(id, view);
-      setWorkspace(await getWorkspace(id));
+      await refresh();
     } catch {
       setViewError("Couldn't change the view. Try again.");
     }
@@ -116,6 +153,7 @@ function WorkspaceContent({ id }) {
 
       {showMembers && (
         <MembersPanel
+          key={workspace.role}
           workspace={workspace}
           invites={invites}
           onChange={refresh}

@@ -1,6 +1,7 @@
+import { useWorkspaceSync } from "../socket/useWorkspaceSync";
 import SummaryPanel from "../components/workspaces/SummaryPanel";
-import { useEffect, useState } from "react";
-import { NavLink, useNavigate, useOutlet } from "react-router-dom";
+import { useCallback, useEffect,useRef,useState,} from "react";
+import {  NavLink,  useMatch, useNavigate,  useOutlet,} from "react-router-dom";
 import WorkspaceShell from "../components/workspaces/WorkspaceShell";
 import NameForm from "../components/workspaces/NameForm";
 import { createWorkspace, listWorkspaces } from "../api/workspaces";
@@ -25,18 +26,59 @@ function WorkspaceLayout() {
   const [summaryId, setSummaryId] = useState(null);
   const summary = items.find(w => w.id === summaryId);
 
-  useEffect(() => {
-    let active = true;
-    listWorkspaces().then(data => {
-      if (active) {
-        setItems(data);
-         setStatus("");
+const currentId =
+  useMatch("/workspaces/:workspaceId")?.params.workspaceId;
+
+const request = useRef(0);
+
+const reload = useCallback(() => {
+  const ticket = ++request.current;
+
+  listWorkspaces()
+    .then(data => {
+      if (ticket !== request.current) return;
+
+      setItems(data);
+      setStatus("");
+
+      setSummaryId(id =>
+        data.some(w => w.id === id) ? id : null
+      );
+    })
+    .catch(() => {
+      if (ticket === request.current) {
+        setStatus(
+          "Couldn’t refresh workspaces. Reload to try again."
+        );
       }
-    }).catch(() => {
-      if (active) setStatus("Couldn’t load workspaces. Reload to try again.");
     });
-    return () => { active = false; };
-  }, []);
+}, []);
+
+useEffect(() => {
+  reload();
+
+  return () => {
+    request.current += 1;
+  };
+}, [reload]);
+
+useWorkspaceSync(({ id, removed }) => {
+  if (removed) {
+    setItems(list =>
+      list.filter(w => w.id !== id)
+    );
+
+    setSummaryId(prev =>
+      prev === id ? null : prev
+    );
+
+    if (currentId === id) {
+      navigate("/workspaces", { replace: true });
+    }
+  }
+
+  reload();
+});
 
   const content = useOutlet({
     updateName(id, name) {
@@ -49,7 +91,7 @@ function WorkspaceLayout() {
 
   async function create(name) {
     const workspace = await createWorkspace(name);
-    setItems(list => [workspace, ...list]);
+    setItems(list => [workspace,...list.filter(w => w.id !== workspace.id),]);   
     setQuery("");
     setCreating(false);
     navigate("/workspaces/" + workspace.id);

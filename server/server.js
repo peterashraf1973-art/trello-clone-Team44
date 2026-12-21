@@ -1,4 +1,6 @@
 import "dotenv/config";
+import { createServer } from "node:http";
+import { initSocket } from "./src/socket/socket.js";
 import cardRoutes from "./src/routes/cardRoutes.js";
 import express from "express";
 import cors from "cors";
@@ -11,20 +13,20 @@ import notificationRoutes from "./src/routes/notificationRoutes.js";
 import conversationRoutes from "./src/routes/conversationRoutes.js";
 const app = express();
 const PORT = process.env.PORT || 5000;
+const corsOptions = {
+  origin: process.env.CLIENT_ORIGIN || "http://localhost:5173",
+  credentials: true,
+};
 
+const httpServer = createServer(app);
+app.set("io", initSocket(httpServer, corsOptions));
 
 app.use(helmet());
-app.use(
-  cors({
-    origin: process.env.CLIENT_ORIGIN || "http://localhost:5173",
-    credentials: true,
-  })
-);
+app.use(cors(corsOptions));
 app.use(express.json({ limit: "100kb" }));
 
 app.use("/api/auth", authRoutes);
 app.use("/api/workspaces", workspaceRoutes);
-
 app.use("/api/cards", cardRoutes);
 app.use("/api/boards", boardRoutes);
 app.use("/api/notifications", notificationRoutes);
@@ -43,7 +45,7 @@ app.use((err, _req, res, _next) => {
 
 connectDB(process.env.MONGO_URI)
   .then(() => {
-    app.listen(PORT, () => {
+    httpServer.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);
     });
   })

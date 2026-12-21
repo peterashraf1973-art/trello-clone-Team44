@@ -1,3 +1,4 @@
+import {removeFromRoom, clearRoom} from "../socket/rooms.js";
 import mongoose from "mongoose";
 import Board from "../models/Board.js";
 import Card from "../models/Card.js";
@@ -35,6 +36,7 @@ export async function leaveWorkspace(req, res) {
   }
 
   await Workspace.updateOne({ _id: workspace._id }, update);
+  removeFromRoom(req, workspace._id, user._id);
   await Card.updateMany({ workspace: workspace._id }, { $pull: { assignees: user._id } });
   res.json({ message: "You left the workspace" });
 }
@@ -65,6 +67,7 @@ export async function deleteWorkspace(req, res) {
     Notification.deleteMany(filter),
   ]);
   await Workspace.deleteOne({ _id: workspace._id });
+  clearRoom(req, workspace._id);
 
   const others = workspace.members.map((m) => m.user).filter((id) => !id.equals(req.user._id));
   if (others.length > 0) {

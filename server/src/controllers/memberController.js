@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import {addToRoom, removeFromRoom, syncWorkspace, userRoom,} from "../socket/rooms.js";import mongoose from "mongoose";
 import Card from "../models/Card.js";
 import Invite from "../models/Invite.js";
 import Workspace from "../models/Workspace.js";
@@ -41,8 +41,17 @@ export async function requestInvite(req, res) {
     throw err;
   }
   if (isAdmin) {
-    await addMember(workspace._id, friend._id);
+   const added = await addMember(workspace._id, friend._id);
+
+if (added.modifiedCount) {
+  addToRoom(req, workspace._id, friend._id);
+}
   } else {
+    syncWorkspace(
+  req,
+  workspace._id,
+  [workspace.owner, ...workspace.admins].map(userRoom)
+);
     await notify([workspace.owner, ...workspace.admins], {
       type: "invite_request",
       text: `${nameOf(user)} asked to add ${nameOf(friend)} to ${workspace.name}`,
@@ -73,7 +82,16 @@ const decide = (status) => async (req, res) => {
   if (!invite) return fail(res, 404, "This request is no longer waiting");
 
   if (status === "approved") {
-    await addMember(req.workspace._id, invite.invitedUser);
+   const added = await addMember(
+  req.workspace._id,
+  invite.invitedUser
+);
+
+if (added.modifiedCount) {
+  addToRoom(req, req.workspace._id, invite.invitedUser);
+}else {
+  syncWorkspace(req, req.workspace._id);
+}
     const friend = await User.findById(invite.invitedUser);
     await notify(invite.requester, {
       type: "invite_joined",
@@ -81,6 +99,16 @@ const decide = (status) => async (req, res) => {
       workspace: req.workspace._id,
     });
   }
+  if (status === "rejected") {
+  syncWorkspace(
+    req,
+    req.workspace._id,
+    [
+      req.workspace.owner,
+      ...req.workspace.admins,
+    ].map(userRoom)
+  );
+}
   res.json({ status });
 };
 
@@ -103,6 +131,9 @@ export async function setRole(req, res) {
   const changed = req.workspace.isAdmin(target) !== (role === "admin");
   const change = role === "admin" ? "$addToSet" : "$pull";
   await Workspace.updateOne({ _id: req.workspace._id }, { [change]: { admins: target } });
+  if (changed) {
+  syncWorkspace(req, req.workspace._id);
+}
   if (changed) {
     await notify(target, {
       type: role === "admin" ? "promoted" : "demoted",
@@ -130,6 +161,7 @@ export async function removeMember(req, res) {
     { _id: workspace._id },
     { $pull: { members: { user: target }, admins: target } }
   );
+  removeFromRoom(req, workspace._id, target);
   await Card.updateMany({ workspace: workspace._id }, { $pull: { assignees: target } });
   await notify(target, {
     type: "removed",

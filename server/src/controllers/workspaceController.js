@@ -1,4 +1,4 @@
-import Board from "../models/Board.js";
+import { addToRoom,  syncWorkspace,userRoom,} from "../socket/rooms.js";import Board from "../models/Board.js";
 import Card from "../models/Card.js";
 import Workspace, { VIEW_SETTINGS } from "../models/Workspace.js";
 
@@ -94,6 +94,7 @@ export async function createWorkspace(req, res) {
     owner: req.user._id,
     members: [{ user: req.user._id }],
   });
+  addToRoom(req, workspace._id, req.user._id);
   res.status(201).json({ id: workspace._id, name: workspace.name, role: "owner" });
 }
 
@@ -152,6 +153,7 @@ export async function renameWorkspace(req, res) {
 
   req.workspace.name = name;
   await req.workspace.save();
+  syncWorkspace(req, req.workspace._id);
   res.json({ id: req.workspace._id, name });
 }
 
@@ -166,6 +168,7 @@ export async function setViewSetting(req, res) {
 
   req.workspace.findMember(req.user._id).view = view;
   await req.workspace.save();
+  syncWorkspace(req, req.workspace._id,userRoom(req.user._id));
   res.json({ view });
 }
 
