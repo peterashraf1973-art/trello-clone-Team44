@@ -1,4 +1,4 @@
-import { addToRoom,  syncWorkspace,userRoom,} from "../socket/rooms.js";import Board from "../models/Board.js";
+import Board from "../models/Board.js";
 import Card from "../models/Card.js";
 import Workspace, { VIEW_SETTINGS } from "../models/Workspace.js";
 
@@ -47,7 +47,27 @@ function buildThinkingConfig(model) {
   return { thinkingLevel: "low" };
 }
 
-async function callGeminiSummary(model, systemText, userText, timeoutMs = 22000) {
+function chunkCards(cards, size = 15) {
+  const chunks = [];
+  for (let i = 0; i < cards.length; i += size) {
+    chunks.push(cards.slice(i, i + size));
+  }
+  return chunks;
+}
+
+function safeFallbackCards(cards) {
+  return cards.map((c) => ({
+    name: c.name,
+    dueDate: c.dueDate,
+    description:
+      c.description === "No description"
+        ? "No description"
+        : c.description.split(/(?<=[.!?])\s+/)[0].slice(0, 120),
+    suggestion: "Review progress and next steps.",
+  }));
+}
+
+async function callGeminiSummary(model, systemText, userText, timeoutMs = 15000) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -73,7 +93,7 @@ async function callGeminiSummary(model, systemText, userText, timeoutMs = 22000)
           ],
           generationConfig: {
             temperature: 0.2,
-            maxOutputTokens: 2200,
+            maxOutputTokens: 2048,
             responseMimeType: "application/json",
             thinkingConfig: buildThinkingConfig(model),
           },
@@ -85,6 +105,64 @@ async function callGeminiSummary(model, systemText, userText, timeoutMs = 22000)
   }
 }
 
+async function summarizeBoardChunk(workspaceName, boardName, cards, systemText, models) {
+  const userText = JSON.stringify({
+    workspace: workspaceName,
+    boardName,
+    cards,
+  });
+
+  const attempts = [
+    { model: models[0], timeoutMs: 14000, delayMs: 0 },
+    { model: models[1] || models[0], timeoutMs: 14000, delayMs: 250 },
+    { model: models[1] || models[0], timeoutMs: 16000, delayMs: 600 },
+  ];
+
+  for (let i = 0; i < attempts.length; i++) {
+    const { model, timeoutMs, delayMs } = attempts[i];
+    if (delayMs > 0) await sleep(delayMs);
+
+    try {
+      const geminiRes = await callGeminiSummary(model, systemText, userText, timeoutMs);
+
+      if (geminiRes.ok) {
+        const geminiData = await geminiRes.json();
+        const rawText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "{}";
+        const parsed = JSON.parse(rawText);
+        if (Array.isArray(parsed.cards) && parsed.cards.length > 0) {
+          return parsed.cards;
+        }
+      } else {
+        console.warn(`[gemini] chunk (${boardName}) ${model} returned ${geminiRes.status}`);
+        // Don't retry auth/bad-request errors
+        if (geminiRes.status === 400 || geminiRes.status === 401 || geminiRes.status === 403) {
+          break;
+        }
+      }
+    } catch (err) {
+      console.warn(`[gemini] chunk (${boardName}) ${model} failed: ${err.name} ${err.message}`);
+    }
+  }
+
+  return safeFallbackCards(cards);
+}
+
+async function runWithConcurrency(items, limit, worker) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+
+  async function runWorker() {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++;
+      results[idx] = await worker(items[idx], idx);
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(limit, items.length) }, () => runWorker());
+  await Promise.all(workers);
+  return results;
+}
+
 export async function createWorkspace(req, res) {
   const name = cleanName(req.body?.name);
   if (!name) return res.status(400).json(NAME_ERROR);
@@ -94,7 +172,6 @@ export async function createWorkspace(req, res) {
     owner: req.user._id,
     members: [{ user: req.user._id }],
   });
-  addToRoom(req, workspace._id, req.user._id);
   res.status(201).json({ id: workspace._id, name: workspace.name, role: "owner" });
 }
 
@@ -153,7 +230,6 @@ export async function renameWorkspace(req, res) {
 
   req.workspace.name = name;
   await req.workspace.save();
-  syncWorkspace(req, req.workspace._id);
   res.json({ id: req.workspace._id, name });
 }
 
@@ -168,7 +244,6 @@ export async function setViewSetting(req, res) {
 
   req.workspace.findMember(req.user._id).view = view;
   await req.workspace.save();
-  syncWorkspace(req, req.workspace._id,userRoom(req.user._id));
   res.json({ view });
 }
 
@@ -206,7 +281,7 @@ export async function summarizeWorkspace(req, res) {
       .map((c) => ({
         name: c.title,
         dueDate: c.dueDate ? new Date(c.dueDate).toISOString().slice(0, 10) : "No due date",
-        description: c.description?.trim() ? c.description.trim().slice(0, 500) : "No description",
+        description: c.description?.trim() ? c.description.trim().slice(0, 400) : "No description",
       }));
 
     return {
@@ -221,82 +296,47 @@ export async function summarizeWorkspace(req, res) {
   }
 
   const systemText = [
-    "You are a concise Kanban assistant. Given a workspace's boards and cards, return valid JSON with this exact schema:",
-    '{ "boards": [ { "boardName": "string", "cards": [ { "name": "string", "dueDate": "string", "description": "string", "suggestion": "string" } ] } ] }',
+    "You are a concise Kanban assistant. Given one board's cards, return valid JSON with this exact schema:",
+    '{ "cards": [ { "name": "string", "dueDate": "string", "description": "string", "suggestion": "string" } ] }',
     "Rules:",
-    "- Keep boardName, name, and dueDate accurate to the input.",
+    "- Keep name and dueDate accurate to the input.",
     "- If dueDate is missing, use 'No due date'. If description is missing, use 'No description'.",
     "- Summarize each card's description clearly in 1 concise sentence (max 20 words) without cutting off mid-word.",
     "- For 'suggestion', write a practical, specific next step (max 12 words).",
-    "- Keep the exact order of boards and cards.",
+    "- Keep the exact order of cards.",
   ].join("\n");
-
-  const userText = JSON.stringify({
-    workspace: workspace.name,
-    boards: nonEmptyBoards,
-  });
 
   const primaryModel = (process.env.GEMINI_API_MODEL || "gemini-3.8-flash").trim();
   const fallbackModel = "gemini-3.5-flash-lite";
+  const models = primaryModel === fallbackModel ? [primaryModel] : [primaryModel, fallbackModel];
 
-  const deadline = Date.now() + 42000;
-  let geminiRes;
-  try {
-    geminiRes = await callGeminiSummary(primaryModel, systemText, userText, 22000);
-
-    if (
-      (geminiRes.status === 503 || geminiRes.status === 429) &&
-      primaryModel !== fallbackModel &&
-      Date.now() + 2000 < deadline
-    ) {
-      console.warn(`[gemini] ${primaryModel} returned ${geminiRes.status}, retrying with ${fallbackModel}`);
-      geminiRes = await callGeminiSummary(
-        fallbackModel,
-        systemText,
-        userText,
-        Math.max(5000, deadline - Date.now())
-      );
+  // Build chunks across all non-empty boards (max 15 cards per Gemini request)
+  const jobs = [];
+  for (const board of nonEmptyBoards) {
+    const cardBatches = chunkCards(board.cards, 15);
+    for (const batch of cardBatches) {
+      jobs.push({ boardName: board.boardName, cards: batch });
     }
-
-    if ((geminiRes.status === 503 || geminiRes.status === 429) && Date.now() + 2500 < deadline) {
-      console.warn(`[gemini] ${fallbackModel} returned ${geminiRes.status}, retrying once after backoff`);
-      await sleep(500);
-      geminiRes = await callGeminiSummary(
-        fallbackModel,
-        systemText,
-        userText,
-        Math.max(5000, deadline - Date.now())
-      );
-    }
-  } catch (err) {
-    if (err.name === "AbortError") {
-      return res.status(504).json({ message: "AI summary timed out. Try regenerating." });
-    }
-    throw err;
   }
 
-  if (!geminiRes.ok) {
-    const errText = await geminiRes.text();
-    console.error("[gemini] Summarization failed:", geminiRes.status, errText);
-    return res.status(502).json({ message: "AI service is temporarily unavailable. Try again shortly." });
-  }
+  const start = Date.now();
+  const chunkResults = await runWithConcurrency(jobs, 3, (job) =>
+    summarizeBoardChunk(workspace.name, job.boardName, job.cards, systemText, models)
+  );
+  console.log(
+    `[gemini] summarized ${nonEmptyBoards.length} boards / ${cards.length} cards in ${jobs.length} chunk(s) (${Date.now() - start}ms)`
+  );
 
-  const geminiData = await geminiRes.json();
-  const candidate = geminiData.candidates?.[0];
-  console.log("[gemini] finishReason:", candidate?.finishReason, "usage:", geminiData.usageMetadata);
+  // Reassemble cards back into their original board order
+  const boardMap = new Map(nonEmptyBoards.map((b) => [b.boardName, []]));
+  jobs.forEach((job, i) => {
+    boardMap.get(job.boardName)?.push(...chunkResults[i]);
+  });
 
-  const rawText = candidate?.content?.parts?.[0]?.text?.trim() || "{}";
-
-  let structuredBoards = [];
-  try {
-    const parsed = JSON.parse(rawText);
-    structuredBoards = Array.isArray(parsed.boards) ? parsed.boards : [];
-  } catch {
-    structuredBoards = nonEmptyBoards.map((b) => ({
-      boardName: b.boardName,
-      cards: b.cards.map((c) => ({ ...c, suggestion: "Review progress and next steps." })),
-    }));
-  }
+  const structuredBoards = nonEmptyBoards.map((b) => ({
+    boardName: b.boardName,
+    cards: boardMap.get(b.boardName) || [],
+  }));
 
   const plainTextSummary = structuredBoards
     .map((b) => {
