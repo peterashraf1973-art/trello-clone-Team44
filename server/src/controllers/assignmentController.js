@@ -1,3 +1,4 @@
+import { syncCanvas } from "../socket/rooms.js";
 import mongoose from "mongoose";
 import Board from "../models/Board.js";
 import Card from "../models/Card.js";
@@ -58,6 +59,8 @@ export async function setMemberCards(req, res) {
       { $pull: { assignees: userId } }
     );
   }
+
+  if (added.length || removed.length) syncCanvas(req, workspace._id);
 
   // One notice per card assigned or unassigned (not when you change your own cards).
   if (String(req.user._id) !== String(userId)) {

@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 import Board from "./Board";
 import AddBoardForm from "./AddBoardForm";
 import DeleteBoardDialog from "./DeleteBoardDialog";
 import { createBoard, renameBoard, reorderBoard, deleteBoard } from "../../api/boards";
-import { getCards, createCard, updateCard, deleteCard, moveCard, markDone, undoDone } from "../../api/cards";
+import { getWorkspaceCards, createCard, updateCard, deleteCard, moveCard, markDone, undoDone } from "../../api/cards";
 
 const byPosition = (a, b) => a.position - b.position;
 
@@ -29,28 +29,46 @@ export default function BoardCanvas({ workspaceId, boards: initialBoards, isAdmi
 
   const sorted = [...boards].sort(byPosition);
 
-  const loadBoardCards = async (boardId) => {
-    try {
-      const data = await getCards(boardId);
-      setCards((prev) => ({ ...prev, [boardId]: data }));
-      setLoadErrors((prev) => ({ ...prev, [boardId]: false }));
-    } catch {
-      setLoadErrors((prev) => ({ ...prev, [boardId]: true }));
-    } finally {
-      setLoaded((prev) => ({ ...prev, [boardId]: true }));
-    }
-  };
-
+  // WorkspacePage supplies a new board list on sync and on reconnect.
+  // Apply one complete snapshot so a move never renders in two columns.
+  const dragging = useRef(false);
+  const waiting = useRef(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    (initialBoards || []).forEach((b) => loadBoardCards(b._id));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const rows = await getWorkspaceCards(workspaceId);
+        if (!active) return;
+        if (dragging.current) {
+          waiting.current = true;
+          return;
+        }
+        const grouped = Object.fromEntries(initialBoards.map(b => [b._id, []]));
+        for (const row of rows) grouped[row.board]?.push(row);
+        setBoards(initialBoards);
+        setDeleting(prev => prev ? initialBoards.find(b => b._id === prev._id) ?? null : null);
+        setCards(grouped);
+        setLoaded(Object.fromEntries(initialBoards.map(b => [b._id, true])));
+        setLoadErrors({});
+      } catch {
+        if (!active) return;
+        const failed = Object.fromEntries(initialBoards.map(b => [b._id, true]));
+        setLoadErrors(failed);
+        setLoaded(failed);
+      }
+    }, 60);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [initialBoards, workspaceId, retry]);
 
   // ---------- boards ----------
   const handleAddBoard = async (title) => {
     const board = await createBoard(workspaceId, title);
-    setBoards((prev) => [...prev, board]);
-    setCards((prev) => ({ ...prev, [board._id]: [] }));
+    setBoards(prev => prev.some(b => b._id === board._id) ? prev : [...prev, board]);
+    setCards((prev) => ({ ...prev, [board._id]: prev[board._id] || [] }));
     setLoaded((prev) => ({ ...prev, [board._id]: true }));
   };
 
@@ -62,7 +80,16 @@ export default function BoardCanvas({ workspaceId, boards: initialBoards, isAdmi
   const handleDeleteBoard = async (moveTo) => {
     await deleteBoard(deleting._id, moveTo);
     setBoards((prev) => prev.filter((b) => b._id !== deleting._id));
-    if (moveTo) await loadBoardCards(moveTo);
+    if (moveTo) {
+      setCards(prev => {
+        const moved = prev[deleting._id] || [];
+        const target = prev[moveTo] || [];
+        const last = target.at(-1)?.position ?? 0;
+        const extra = moved.filter(c => !target.some(t => t._id === c._id));
+        return { ...prev, [deleting._id]: [], [moveTo]: [...target, ...extra.map((c, i) =>
+          ({ ...c, board: moveTo, position: last + 1000 * (i + 1) }))] };
+      });
+    }
     setDeleting(null);
   };
 
@@ -75,7 +102,7 @@ export default function BoardCanvas({ workspaceId, boards: initialBoards, isAdmi
 
   const handleAddCard = async (boardId, title) => {
     const card = await createCard({ title, board: boardId });
-    setCards((prev) => ({ ...prev, [boardId]: [...(prev[boardId] || []), card] }));
+    setCards((prev) => ({ ...prev, [boardId]: [...(prev[boardId] || []).filter(c => c._id !== card._id), card] }));
   };
 
   const handleUpdateCard = async (id, data) => putCard(await updateCard(id, data));
@@ -84,7 +111,7 @@ export default function BoardCanvas({ workspaceId, boards: initialBoards, isAdmi
 
   const handleDeleteCard = async (boardId, id) => {
     await deleteCard(id);
-    setCards((prev) => ({ ...prev, [boardId]: prev[boardId].filter((c) => c._id !== id) }));
+    setCards((prev) => ({ ...prev, [boardId]: (prev[boardId] || []).filter((c) => c._id !== id) }));
   };
 
     // Moves a board one place left or right (the arrow buttons on the board header).
@@ -105,6 +132,11 @@ export default function BoardCanvas({ workspaceId, boards: initialBoards, isAdmi
 
   // ---------- drag and drop ----------
   const onDragEnd = (result) => {
+    dragging.current = false;
+    if (waiting.current) {
+      waiting.current = false;
+      setRetry(n => n + 1);
+    }
     const { source, destination, type, draggableId } = result;
     if (!destination || !isAdmin) return;
     if (source.droppableId === destination.droppableId && source.index === destination.index) return;
@@ -150,9 +182,14 @@ export default function BoardCanvas({ workspaceId, boards: initialBoards, isAdmi
       {sorted.length === 0 && !isAdmin && (
         <p className="px-6 text-[#44546f]">No boards yet.</p>
       )}
+      {Object.keys(loadErrors).length > 0 && (
+        <button className="mx-6 text-blue-700 underline" onClick={() => setRetry(n => n + 1)}>
+          Retry loading cards
+        </button>
+      )}
       {dragError && <p role="alert" className="px-6 text-sm text-red-600">{dragError}</p>}
 
-      <DragDropContext onDragEnd={onDragEnd}>
+      <DragDropContext onBeforeDragStart={() => { dragging.current = true; }} onDragEnd={onDragEnd}>
         <Droppable droppableId="boards" type="BOARD" direction="horizontal">
           {(provided) => (
             <div

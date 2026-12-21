@@ -1,30 +1,33 @@
+import { useWorkspaceSync } from "../../socket/useWorkspaceSync";
 import { useEffect, useState } from "react";
 import { listAssignableCards, setMemberCards } from "../../api/workspaces";
 
 // Admin picker: the workspace's cards grouped by board. Tick the cards this member holds.
 export default function AssignCards({ workspaceId, member, onSaved, onCancel }) {
   const [boards, setBoards] = useState(null);
-  const [picked, setPicked] = useState(new Set());
+  const [edits, setEdits] = useState({});
+  const [revision, setRevision] = useState(0);
+  useWorkspaceSync(event => {
+    if (!event.id || event.id === workspaceId) setRevision(n => n + 1);
+  });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    let active = true;
     listAssignableCards(workspaceId)
-      .then((data) => {
-        setBoards(data);
-        const mine = data.flatMap((b) => b.cards).filter((c) => c.assignees.includes(member.id));
-        setPicked(new Set(mine.map((c) => c.id)));
+      .then(data => {
+        if (active) setBoards(data);
       })
-      .catch(() => setError("Couldn't load the cards. Try again."));
-  }, [workspaceId, member.id]);
+      .catch(() => {
+        if (active) setError("Couldn't load the cards. Try again.");
+      });
+    return () => { active = false; };
+  }, [workspaceId, member.id, revision]);
 
-  const toggle = (id) =>
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  // Keep unsaved choices while incorporating other admins' changes.
+  const selected = card => edits[card.id] ?? card.assignees.includes(member.id);
+  const picked = boards?.flatMap(b => b.cards).filter(selected).map(card => card.id) ?? [];
 
   const save = async () => {
     setSaving(true);
@@ -50,7 +53,11 @@ export default function AssignCards({ workspaceId, member, onSaved, onCancel }) 
           <legend className="text-xs font-bold uppercase text-[#44546f]">{b.title}</legend>
           {b.cards.map((c) => (
             <label key={c.id} className="flex items-center gap-2 py-0.5 text-sm">
-              <input type="checkbox" checked={picked.has(c.id)} onChange={() => toggle(c.id)} />
+              <input type="checkbox" checked={selected(c)} disabled={saving}
+                onChange={e => {
+                  const checked = e.target.checked;
+                  setEdits(prev => ({ ...prev, [c.id]: checked }));
+                }} />
               {c.title}
             </label>
           ))}

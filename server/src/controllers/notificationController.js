@@ -1,3 +1,4 @@
+import { syncNotifications } from "../utils/notify.js";
 import mongoose from "mongoose";
 import Notification from "../models/Notification.js";
 
@@ -16,5 +17,6 @@ export async function markRead(req, res) {
     mongoose.isObjectIdOrHexString(id) &&
     (await Notification.findOneAndUpdate({ _id: id, recipient: req.user._id }, { read: true }));
   if (!found) return res.status(404).json({ message: "Notification not found" });
+  if (!found.read) syncNotifications([req.user._id]);
   res.json({ read: true });
 }

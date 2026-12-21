@@ -1,4 +1,4 @@
-import {removeFromRoom, clearRoom} from "../socket/rooms.js";
+import { removeFromRoom, clearRoom } from "../socket/rooms.js";
 import mongoose from "mongoose";
 import Board from "../models/Board.js";
 import Card from "../models/Card.js";
@@ -6,7 +6,7 @@ import Invite from "../models/Invite.js";
 import Notification from "../models/Notification.js";
 import Workspace from "../models/Workspace.js";
 import { User } from "../models/user.js";
-import { notify } from "../utils/notify.js";
+import { notify, syncNotifications } from "../utils/notify.js";
 
 const fail = (res, status, message) => res.status(status).json({ message });
 
@@ -57,6 +57,7 @@ export async function deleteWorkspace(req, res) {
   if (!(await owner.verifyPassword(password))) return fail(res, 400, "Wrong password");
 
   const filter = { workspace: workspace._id };
+  const recipients = await Notification.distinct("recipient", filter);
   await Promise.all(
     ["Label", "Comment"].map((name) => mongoose.models[name]?.deleteMany(filter))
   );
@@ -68,6 +69,7 @@ export async function deleteWorkspace(req, res) {
   ]);
   await Workspace.deleteOne({ _id: workspace._id });
   clearRoom(req, workspace._id);
+  syncNotifications(recipients);
 
   const others = workspace.members.map((m) => m.user).filter((id) => !id.equals(req.user._id));
   if (others.length > 0) {

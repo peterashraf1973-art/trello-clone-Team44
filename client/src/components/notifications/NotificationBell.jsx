@@ -1,3 +1,4 @@
+import { useInboxSync } from "../../socket/useInboxSync";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { listNotifications, markNotificationRead } from "../../api/notifications";
@@ -9,13 +10,21 @@ export default function NotificationBell() {
   const boxRef = useRef(null);
   const navigate = useNavigate();
 
-  const load = () =>
-    listNotifications()
-      .then((result) => {
+  const version = useRef(0);
+  const load = () => {
+    const ticket = ++version.current;
+    return listNotifications()
+      .then(result => {
+        if (ticket !== version.current) return;
         setData(result);
         setError("");
       })
-      .catch(() => setError("Couldn't load notifications."));
+      .catch(() => {
+        if (ticket === version.current) setError("Couldn't load notifications.");
+      });
+  };
+
+  useInboxSync("notifications:sync", load);
 
   useEffect(() => {
     load();

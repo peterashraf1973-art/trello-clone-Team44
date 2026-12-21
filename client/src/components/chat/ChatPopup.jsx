@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useInboxSync } from "../../socket/useInboxSync";
+import { useEffectEvent, useEffect, useRef, useState } from "react";
 import { useChat } from "../../context/chatState";
 import {
   deleteConversation,
   getConversation,
-  listConversations,
   openConversation,
   sendMessage,
 } from "../../api/conversations";
@@ -11,67 +11,102 @@ import {
 const errorText = (err) => err.response?.data?.message || "Something went wrong. Try again.";
 
 export default function ChatPopup() {
-  const { isOpen, close, request, setUnread, refreshUnread } = useChat();
-  const [list, setList] = useState(null);
+  const { isOpen, close, request, list, listError, refreshUnread } = useChat();
   const [convo, setConvo] = useState(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const endRef = useRef(null);
+  const selected = useRef(null);
+  const version = useRef(0);
 
-  const showList = () =>
-    listConversations()
-      .then((data) => {
-        setList(data.items);
-        setUnread(data.unread);
-        setError("");
-      })
-      .catch(() => setError("Couldn't load your messages."));
-
-  const showConvo = (id) =>
-    getConversation(id)
-      .then((data) => {
-        setConvo(data);
-        setError("");
-        refreshUnread();
-      })
-      .catch((err) => setError(errorText(err)));
-
-  const back = () => {
+  const reset = () => {
+    version.current++;
+    selected.current = null;
     setConvo(null);
     setDraft("");
-    showList();
+    setError("");
   };
 
+  const back = () => {
+    reset();
+    refreshUnread();
+  };
+
+  const showConvo = async id => {
+    if (selected.current !== id) reset();
+    selected.current = id;
+    if (document.hidden) return;
+    const ticket = ++version.current;
+    try {
+      const data = await getConversation(id);
+      if (ticket !== version.current) return;
+      setConvo(data);
+      setError("");
+      refreshUnread();
+    } catch (err) {
+      if (ticket === version.current) setError(errorText(err));
+    }
+  };
+
+  useInboxSync("chat:sync", event => {
+    const id = selected.current;
+    if (!id || (event && event.id !== id)) return;
+    if (event?.action === "deleted") reset();
+    else if (isOpen) void showConvo(id);
+  });
+
+  const loadSelected = useEffectEvent(showConvo);
+  const handled = useRef(0);
   useEffect(() => {
-    if (isOpen && !convo) showList();
-  }, [isOpen]);
+    if (!isOpen) return;
+    let active = true;
+    const start = async () => {
+      if (request.userId && request.id !== handled.current) {
+        try {
+          const result = await openConversation(request.userId);
+          if (!active) return;
+          handled.current = request.id;
+          await loadSelected(result.id);
+        } catch (err) {
+          if (active) setError(errorText(err));
+        }
+      } else if (selected.current) {
+        await loadSelected(selected.current);
+      } else {
+        await refreshUnread();
+      }
+    };
+    void start();
+    return () => {
+      active = false;
+      version.current += 1;
+    };
+  }, [isOpen, request, refreshUnread]);
 
   useEffect(() => {
-    if (!request.userId) return;
-    openConversation(request.userId)
-      .then((c) => showConvo(c.id))
-      .catch((err) => setError(errorText(err)));
-  }, [request.id]);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [convo?.messages.length]);
+    if (isOpen) endRef.current?.scrollIntoView({ block: "end" });
+  }, [isOpen, convo?.id, convo?.messages.length]);
 
   if (!isOpen) return null;
 
-  const send = async (e) => {
+  const send = async e => {
     e.preventDefault();
     const text = draft.trim();
+    const id = convo.id;
     if (!text || busy) return;
     setBusy(true);
     setError("");
     try {
-      const message = await sendMessage(convo.id, text);
-      setConvo((prev) => ({ ...prev, messages: [...prev.messages, message] }));
-      setDraft("");
+      const message = await sendMessage(id, text);
+      if (selected.current !== id) return;
+      setConvo(prev => {
+        if (prev?.id !== id || prev.messages.some(m => m.id === message.id)) return prev;
+        return { ...prev, messages: [...prev.messages, message] };
+      });
+      setDraft(current => current === draft ? "" : current);
     } catch (err) {
-      setError(errorText(err));
+      if (selected.current === id) setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -81,7 +116,7 @@ export default function ChatPopup() {
     if (!window.confirm("Delete this conversation? The other person keeps their copy.")) return;
     try {
       await deleteConversation(convo.id);
-      back();
+      if (selected.current === convo.id) back();
     } catch (err) {
       setError(errorText(err));
     }
@@ -113,9 +148,10 @@ export default function ChatPopup() {
 
       {!convo && (
         <div className="flex-1 overflow-y-auto">
-          {!list && !error && <p className="p-4">Loading...</p>}
+          {listError && <p role="alert" className="p-4 text-red-700">{listError}</p>}
+          {!list && !listError && !error && <p className="p-4">Loading...</p>}
           {list?.length === 0 && (
-            <p className="p-4 text-[#44546f]">No conversations yet. Use "Send message" on a member to start one.</p>
+            <p className="p-4 text-[#44546f]">No conversations yet. Use &quot;Send message&quot; on a member to start one.</p>
           )}
           {list?.map((c) => (
             <button
@@ -147,6 +183,7 @@ export default function ChatPopup() {
                 </p>
                 <span className="text-xs text-[#44546f]">
                   {m.name}, {new Date(m.createdAt).toLocaleString()}
+                  {m.mine && m.read && " · Read"}
                 </span>
               </div>
             ))}

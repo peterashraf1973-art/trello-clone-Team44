@@ -12,7 +12,8 @@ export default function CardModal({ card, boardTitle, isAdmin, onClose, onUpdate
   const doneBy = card.readyForReview?.by ? String(card.readyForReview.by._id || card.readyForReview.by) : null;
   const canUndo = isAdmin || doneBy === myId;
   const assignees = card.assignees || [];
-  const [title, setTitle] = useState(card.title);
+  const [titleDraft, setTitle] = useState(null);
+  const title = titleDraft ?? card.title;
   const [editingDesc, setEditingDesc] = useState(false);
   const [desc, setDesc] = useState(card.description || "");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -40,10 +41,10 @@ export default function CardModal({ card, boardTitle, isAdmin, onClose, onUpdate
 
   const saveTitle = async () => {
     const t = title.trim();
-    if (!t) return setTitle(card.title);
+    if (!t || t === card.title) return setTitle(null);
     if (t !== card.title) {
-      const ok = await run(() => onUpdate(card._id, { title: t }));
-      setTitle(ok ? t : card.title);
+      await run(() => onUpdate(card._id, { title: t }));
+      setTitle(null);
     }
   };
 
@@ -199,7 +200,11 @@ export default function CardModal({ card, boardTitle, isAdmin, onClose, onUpdate
             </>
           ) : (
             <div
-              onClick={() => !readOnly && setEditingDesc(true)}
+              onClick={() => {
+                if (readOnly) return;
+                setDesc(card.description || "");
+                setEditingDesc(true);
+              }}
               className="text-sm rounded bg-gray-200/60 hover:bg-gray-200 px-3 py-2 min-h-[3rem] whitespace-pre-wrap cursor-pointer"
             >
               {card.description || (readOnly ? "No description." : "Add a more detailed description...")}

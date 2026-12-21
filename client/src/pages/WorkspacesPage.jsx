@@ -1,7 +1,7 @@
 import { useWorkspaceSync } from "../socket/useWorkspaceSync";
 import SummaryPanel from "../components/workspaces/SummaryPanel";
-import { useCallback, useEffect,useRef,useState,} from "react";
-import {  NavLink,  useMatch, useNavigate,  useOutlet,} from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { NavLink, useMatch, useNavigate, useOutlet } from "react-router-dom";
 import WorkspaceShell from "../components/workspaces/WorkspaceShell";
 import NameForm from "../components/workspaces/NameForm";
 import { createWorkspace, listWorkspaces } from "../api/workspaces";
@@ -26,59 +26,34 @@ function WorkspaceLayout() {
   const [summaryId, setSummaryId] = useState(null);
   const summary = items.find(w => w.id === summaryId);
 
-const currentId =
-  useMatch("/workspaces/:workspaceId")?.params.workspaceId;
-
-const request = useRef(0);
-
-const reload = useCallback(() => {
-  const ticket = ++request.current;
-
-  listWorkspaces()
-    .then(data => {
+  const currentId = useMatch("/workspaces/:workspaceId")?.params.workspaceId;
+  const request = useRef(0);
+  const reload = useCallback(() => {
+    const ticket = ++request.current;
+    listWorkspaces().then(data => {
       if (ticket !== request.current) return;
-
       setItems(data);
       setStatus("");
-
-      setSummaryId(id =>
-        data.some(w => w.id === id) ? id : null
-      );
-    })
-    .catch(() => {
-      if (ticket === request.current) {
-        setStatus(
-          "Couldn’t refresh workspaces. Reload to try again."
-        );
-      }
+      setSummaryId(id => data.some(w => w.id === id) ? id : null);
+    }).catch(() => {
+      if (ticket === request.current) setStatus("Couldn’t refresh workspaces. Reload to try again.");
     });
-}, []);
+  }, []);
 
-useEffect(() => {
-  reload();
+  useEffect(() => {
+    reload();
+    return () => { request.current += 1; };
+  }, [reload]);
 
-  return () => {
-    request.current += 1;
-  };
-}, [reload]);
-
-useWorkspaceSync(({ id, removed }) => {
-  if (removed) {
-    setItems(list =>
-      list.filter(w => w.id !== id)
-    );
-
-    setSummaryId(prev =>
-      prev === id ? null : prev
-    );
-
-    if (currentId === id) {
-      navigate("/workspaces", { replace: true });
+  useWorkspaceSync(({ id, removed, canvas }) => {
+    if (canvas) return;
+    if (removed) {
+      setItems(list => list.filter(w => w.id !== id));
+      setSummaryId(prev => prev === id ? null : prev);
+      if (currentId === id) navigate("/workspaces", { replace: true });
     }
-  }
-
-  reload();
-});
+    reload();
+  });
 
   const content = useOutlet({
     updateName(id, name) {
@@ -91,7 +66,7 @@ useWorkspaceSync(({ id, removed }) => {
 
   async function create(name) {
     const workspace = await createWorkspace(name);
-    setItems(list => [workspace,...list.filter(w => w.id !== workspace.id),]);   
+    setItems(list => [workspace, ...list.filter(w => w.id !== workspace.id)]);
     setQuery("");
     setCreating(false);
     navigate("/workspaces/" + workspace.id);

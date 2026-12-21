@@ -9,3 +9,5 @@ export const moveCard = (id, data) => api.put(`/cards/${id}/move`, data).then((r
 export const getCard = (id) => api.get(`/cards/${id}`).then((r) => r.data);
 export const markDone = (id) => api.post(`/cards/${id}/done`).then((r) => r.data);
 export const undoDone = (id) => api.delete(`/cards/${id}/done`).then((r) => r.data);
+export const getWorkspaceCards = workspace =>
+  api.get("/cards", { params: { workspace } }).then(r => r.data);

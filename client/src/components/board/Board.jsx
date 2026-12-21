@@ -62,7 +62,7 @@ export default function Board({
 
       {isAdmin && <AddCardForm onAdd={(title) => onAddCard(board._id, title)} />}
 
-      {openCard && (
+      {openCard && openCard.canOpen !== false && (
         <CardModal
           card={openCard}
           boardTitle={board.title}

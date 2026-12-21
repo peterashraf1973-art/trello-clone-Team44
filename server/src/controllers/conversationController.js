@@ -1,8 +1,16 @@
+import { userRoom } from "../socket/rooms.js";
 import mongoose from "mongoose";
 import Conversation from "../models/Conversation.js";
 import Message from "../models/Message.js";
 import Workspace from "../models/Workspace.js";
 import { User } from "../models/user.js";
+
+function syncChat(req, conversation, users, action) {
+  req.app.get("io").to(users.map(userRoom)).emit("chat:sync", {
+    id: String(conversation._id),
+    action,
+  });
+}
 
 const LIMIT_PER_MINUTE = 20;
 const sentAt = new Map();
@@ -106,7 +114,15 @@ export async function getConversation(req, res) {
     conversation: conversation._id,
     createdAt: { $gt: clearedAtOf(conversation, me) },
   }).sort({ createdAt: 1 });
-  await Message.updateMany({ conversation: conversation._id, sender: other._id, read: false }, { read: true });
+  // Only acknowledge incoming messages in this response, even during concurrent sends.
+  const unread = messages.filter(m => !m.read && m.sender.equals(other._id));
+  if (unread.length) {
+    const result = await Message.updateMany(
+      { _id: { $in: unread.map(m => m._id) }, read: false },
+      { $set: { read: true } }
+    );
+    if (result.modifiedCount) syncChat(req, conversation, [me, other._id], "read");
+  }
 
   res.json({
     id: conversation._id,
@@ -117,6 +133,7 @@ export async function getConversation(req, res) {
       mine: m.sender.equals(me),
       name: m.sender.equals(me) ? nameOf(req.user) : nameOf(other),
       text: m.text,
+      read: m.read,
       createdAt: m.createdAt,
     })),
   });
@@ -141,6 +158,7 @@ export async function sendMessage(req, res) {
     { _id: conversation._id },
     { lastMessageAt: message.createdAt, $set: { "hidden.$[].hidden": false } }
   );
+  syncChat(req, conversation, [me, other._id], "message");
   res.status(201).json({
     id: message._id,
     mine: true,
@@ -160,5 +178,6 @@ export async function deleteConversation(req, res) {
     { $set: { "hidden.$[s].hidden": true, "hidden.$[s].clearedAt": new Date() } },
     forMe(me)
   );
+  syncChat(req, conversation, [me], "deleted");
   res.json({ message: "Conversation deleted" });
 }

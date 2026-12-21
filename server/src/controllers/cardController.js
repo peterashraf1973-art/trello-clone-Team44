@@ -1,3 +1,4 @@
+import { syncCanvas } from "../socket/rooms.js";
 import mongoose from "mongoose";
 import Card from "../models/Card.js";
 import Board from "../models/Board.js";
@@ -48,14 +49,22 @@ function checkDueDate(v) {
 
 export const getCards = async (req, res, next) => {
   try {
-    const boardId = req.query.board;
-    if (!isId(boardId)) return notFound(res, "Board");
-    const board = await Board.findById(boardId);
-    if (!board) return notFound(res, "Board");
-    const ws = await memberWorkspace(req.user._id, board.workspace);
-    if (!ws) return notFound(res, "Board");
+    const { board: boardId, workspace: workspaceId } = req.query;
+    let filter;
+    let ws;
+    if (boardId !== undefined) {
+      if (!isId(boardId)) return notFound(res, "Board");
+      const board = await Board.findById(boardId);
+      if (!board) return notFound(res, "Board");
+      ws = await memberWorkspace(req.user._id, board.workspace);
+      filter = { board: board._id };
+    } else {
+      if (!isId(workspaceId)) return notFound(res, "Workspace");
+      ws = await memberWorkspace(req.user._id, workspaceId);
+      filter = { workspace: workspaceId };
+    }
+    if (!ws) return notFound(res, boardId ? "Board" : "Workspace");
 
-    const filter = { board: board._id };
     // The member's saved view setting: "Only my cards" hides every other card.
     const mine = !ws.isAdmin(req.user._id) && ws.findMember(req.user._id).view === "assigned";
     if (mine) filter.assignees = req.user._id;
@@ -92,6 +101,7 @@ export const createCard = async (req, res, next) => {
       creator: req.user._id,
       position,
     });
+    syncCanvas(req, ws._id);
     res.status(201).json(await show(card, ws, req.user));
   } catch (err) {
     next(err);
@@ -127,6 +137,7 @@ export const updateCard = async (req, res, next) => {
     }
 
     await card.save();
+    syncCanvas(req, ws._id);
     res.json(await show(card, ws, req.user));
   } catch (err) {
     next(err);
@@ -140,6 +151,7 @@ export const deleteCard = async (req, res, next) => {
     if (!found.ws.isAdmin(req.user._id)) return forbidden(res);
     await found.card.deleteOne();
     // TODO when the Comment model exists: delete this card's comments here
+    syncCanvas(req, found.ws._id);
     res.json({ message: "Card deleted" });
   } catch (err) {
     next(err);
@@ -166,6 +178,7 @@ export const moveCard = async (req, res, next) => {
     card.board = target._id;
     card.position = position;
     await card.save();
+    syncCanvas(req, ws._id);
     res.json(await show(card, ws, req.user));
   } catch (err) {
     next(err);
@@ -198,6 +211,7 @@ export const markDone = async (req, res, next) => {
         card.labels.push({ ...READY_LABEL });
       }
       await card.save();
+      syncCanvas(req, ws._id);
 
       // Every admin and the owner get a notice.
       const who = req.user.profile?.publicName || req.user.name;
@@ -229,6 +243,7 @@ export const undoDone = async (req, res, next) => {
       card.readyForReview = undefined;
       card.labels = card.labels.filter((l) => !(l.builtin || l.name === READY_LABEL.name));
       await card.save();
+      syncCanvas(req, ws._id);
     }
     res.json(await show(card, ws, req.user));
   } catch (err) {

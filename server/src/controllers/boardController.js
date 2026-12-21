@@ -1,3 +1,4 @@
+import { syncCanvas } from "../socket/rooms.js";
 import mongoose from "mongoose";
 import Board from "../models/Board.js";
 import Card from "../models/Card.js";
@@ -42,6 +43,7 @@ export const createBoard = async (req, res, next) => {
       position: last ? last.position + 1000 : 1000,
       creator: req.user._id,
     });
+    syncCanvas(req, workspace._id);
     res.status(201).json(board);
   } catch (err) {
     next(err);
@@ -59,6 +61,7 @@ export const renameBoard = async (req, res, next) => {
 
     found.board.title = title;
     await found.board.save();
+    syncCanvas(req, found.workspace._id);
     res.json(found.board);
   } catch (err) {
     next(err);
@@ -77,6 +80,7 @@ export const reorderBoard = async (req, res, next) => {
     }
     found.board.position = position;
     await found.board.save();
+    syncCanvas(req, found.workspace._id);
     res.json(found.board);
   } catch (err) {
     next(err);
@@ -114,6 +118,7 @@ export const deleteBoard = async (req, res, next) => {
     }
 
     await board.deleteOne();
+    syncCanvas(req, workspace._id);
     res.json({ message: "Board deleted" });
   } catch (err) {
     next(err);
