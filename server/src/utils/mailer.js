@@ -4,11 +4,52 @@ import nodemailer from "nodemailer";
 //   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM
 // With Gmail: SMTP_HOST=smtp.gmail.com, SMTP_PORT=465, SMTP_USER=you@gmail.com,
 // SMTP_PASS=<16-character app password>, not your normal Gmail password.
+//
+// Hosts that block email ports (e.g. Render's free plan) can use Brevo's web API instead:
+//   BREVO_API_KEY=<key from Brevo → SMTP & API → API keys>, MAIL_FROM=Orbito <sender@...>
+// The sender address must be verified in Brevo (Senders, domains & dedicated IPs).
+// When BREVO_API_KEY is set it is used; otherwise SMTP is used.
 
 let transporter = null;
 
+const BREVO_URL = "https://api.brevo.com/v3/smtp/email";
+
+function useBrevo() {
+  return Boolean(process.env.BREVO_API_KEY);
+}
+
 export function isMailConfigured() {
+  if (useBrevo()) return Boolean(process.env.MAIL_FROM);
   return Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+}
+
+// "Orbito <orbito6767@gmail.com>" → { name: "Orbito", email: "orbito6767@gmail.com" }
+function parseFrom(from) {
+  const m = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(from || "");
+  return m ? { name: m[1] || undefined, email: m[2] } : { email: String(from).trim() };
+}
+
+async function sendWithBrevo(to, subject, { html, text }) {
+  const res = await fetch(BREVO_URL, {
+    method: "POST",
+    headers: {
+      "api-key": process.env.BREVO_API_KEY,
+      "content-type": "application/json",
+      accept: "application/json",
+    },
+    body: JSON.stringify({
+      sender: parseFrom(process.env.MAIL_FROM),
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+      textContent: text,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`Brevo send failed (${res.status}): ${detail.slice(0, 200)}`);
+  }
 }
 
 function getTransporter() {
@@ -46,6 +87,7 @@ function layout({ name, intro, buttonText, link, outro }) {
 }
 
 async function send(to, subject, body) {
+  if (useBrevo()) return sendWithBrevo(to, subject, body);
   await getTransporter().sendMail({
     from: process.env.MAIL_FROM || process.env.SMTP_USER,
     to,
